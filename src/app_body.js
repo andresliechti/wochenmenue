@@ -1,54 +1,3 @@
-'use strict';
-/* Wochenmenü – Familien-App. Daten: woche.json (von Claude) und haushalt.json (gemeinsam) im privaten GitHub-Repo. */
-
-// ---------- kleine Helfer ----------
-const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const clone = (o) => JSON.parse(JSON.stringify(o));
-const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^bio[- ]/, '').replace(/\s+/g, ' ').trim();
-const ls = {
-  get(k, d) { try { const v = localStorage.getItem('wm.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem('wm.' + k, JSON.stringify(v)); } catch (e) { /* privat/voll */ } }
-};
-const WT = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
-const WTL = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-const MON = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
-const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-const today = () => iso(new Date());
-const daysBetween = (a, b) => Math.round((pd(b) - pd(a)) / 864e5);
-function fmtNum(n) { return (Math.round(n * 100) / 100).toString().replace('.', ','); }
-function fmtQty(m, e) {
-  if (m == null) return '';
-  if (e === 'g' && m >= 1000) { m = m / 1000; e = 'kg'; } else if (e === 'ml' && m >= 1000) { m = m / 1000; e = 'l'; }
-  return fmtNum(m) + (e ? ' ' + e : '');
-}
-
-const ICON = {
-  heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
-  heartOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
-  book: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>',
-  pen: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
-  out: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 13v8M17 3c-2 2-2 6 0 8v10"/></svg>',
-  star: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
-  move: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/></svg>',
-  heute: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>',
-  woche: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
-  einkauf: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20.5" r="1"/><circle cx="18" cy="20.5" r="1"/></svg>',
-  vorrat: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>',
-  left: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><polyline points="15 6 9 12 15 18"/></svg>',
-  right: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>',
-  x: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>',
-  check: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 12 10 18 20 6"/></svg>',
-  play: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="7 4 20 12 7 20"/></svg>',
-  gear: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
-  grip: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></svg>',
-  sun: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg>'
-};
-
-// ---------- Zustand ----------
-const EMPTY = () => ({ version: 1, plan: null, planVon: null, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '' });
 const S = {
   cfg: ls.get('cfg', { owner: 'andresliechti', repo: 'wochenmenue-daten', token: '' }),
   woche: null, wocheMissing: false,
@@ -61,11 +10,35 @@ const S = {
   dirtyRender: false
 };
 const demo = () => !S.cfg.token;
-function base() { return S.remote && S.remote.data ? S.remote.data : EMPTY(); }
+function base() { if (!S.remote || !S.remote.data) return EMPTY(); return (S.remote.data = normHaus(S.remote.data)); }
+// Daten von Claude oder alten Handys reparieren: fehlende Felder, fehlende/doppelte ids (für alle Handys gleich berechnet)
+function normHaus(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) d = {};
+  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, kauft: {} };
+  for (const k in def) { const v = d[k]; if (v == null || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(def[k])) d[k] = def[k]; }
+  if (typeof d.wunsch !== 'string') d.wunsch = d.wunsch ? String(d.wunsch) : '';
+  for (const k in d.eintraege) { const e = d.eintraege[k]; if (!e || typeof e !== 'object') delete d.eintraege[k]; else if (e.sterne != null) e.sterne = Math.max(0, Math.min(3, Math.round(+e.sterne) || 0)); }
+  for (const k in d.kal) { const e = d.kal[k]; if (!e || typeof e !== 'object' || !/^(r|eigen|aus|wunsch|leer)$/.test(e.t)) delete d.kal[k]; }
+  const seen = new Set();
+  for (const [arr, p] of [['einkauf', 'e-'], ['vorrat', 'v-']]) {
+    d[arr] = d[arr].filter((x) => x && typeof x === 'object' && x.name);
+    d[arr].forEach((x, i) => {
+      x.name = String(x.name);
+      if (x.menge != null) x.menge = isNaN(+x.menge) ? null : +x.menge;
+      if (x.seit != null && typeof x.seit !== 'string') delete x.seit;
+      if (x.kat && !KAT_ORDER.includes(x.kat)) x.kat = katFor(d, x.name); // unbekannte Abteilung: App ordnet selbst ein
+      if (arr === 'vorrat' && !ORTE.includes(x.ort)) x.ort = ortFuerKat(katFor(d, x.name));
+      let id = x.id ? String(x.id) : p + nkey(x.name).replace(/[^a-z0-9]/g, '');
+      if (seen.has(id)) id += '-' + i;
+      x.id = id; seen.add(id);
+    });
+  }
+  return d;
+}
 function H() { const h = clone(base()); for (const op of S.pending) applyOp(h, op); return h; }
 
 // ---------- Namen, Synonyme, Abteilungen ----------
-const SYN = { toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', paprika: 'Peperoni', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', kohlrabi: 'Kohlrabi', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
+const SYN = { toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', parmigiano: 'Parmesan', 'parmigiano reggiano': 'Parmesan', 'grana padano': 'Parmesan', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', kohlrabi: 'Kohlrabi', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
 const synonym = (name) => SYN[norm(name)] || null;
 function nkey(s) { // Vergleichsschlüssel: ohne «Bio», letzte Endung weg (Zwiebel/Zwiebeln, Ei/Eier, Tomate/Tomaten)
   const w = norm(s).replace(/\bbio\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
@@ -82,7 +55,7 @@ function katFor(h, name) {
   if (!c && / tk$/.test(k)) return 'Tiefkühl';
   return c ? c.k : 'Sonstiges';
 }
-function ortFor(h, name, kat) { const l = h.lernen[norm(name)]; return (l && l.ort) || ortFuerKat(kat || katFor(h, name)); }
+function ortFor(h, name, kat) { const l = h.lernen[norm(name)]; return (l && l.ort) || ortFuerKat(kat && kat !== 'Sonstiges' ? kat : katFor(h, name)); }
 
 // ---------- Einheiten ----------
 const BASE = { g: ['g', 1], kg: ['g', 1000], ml: ['ml', 1], dl: ['ml', 100], l: ['ml', 1000] };
@@ -100,24 +73,24 @@ const UNITS = ['Stk', 'g', 'kg', 'dl', 'l', 'Pck'];
 function applyDelta(it, d, e) {
   if (!it || !d) return;
   if (it.menge == null) {
-    if (d > 0 && (it.status === 'leer' || !it.einheit)) { it.menge = r3(d); it.einheit = e || ''; it.status = 'da'; }
+    if (d > 0 && (it.status !== 'da' || !it.einheit)) { it.menge = r3(d); it.einheit = e || ''; it.status = 'da'; }
     return;
   }
-  if (!sameDim(it.einheit, e)) { if (d > 0) { it.menge = r3(d); it.einheit = e || ''; it.status = 'da'; } return; }
+  if (!sameDim(it.einheit, e)) { if (d > 0) { it.menge = null; it.einheit = ''; it.status = 'da'; } return; } // 3 Stk + 1 kg: einfach «da»
   const v = toBase(it.menge, it.einheit)[0] + toBase(d, e)[0];
   if (v <= 1e-9) { it.menge = null; it.status = 'leer'; } else { it.menge = r3(fromBase(v, it.einheit)); it.status = 'da'; }
 }
 function applyOp(h, op) {
-  h.eintraege = h.eintraege || {}; h.einkauf = h.einkauf || []; h.vorrat = h.vorrat || []; h.lernen = h.lernen || {}; h.applied = h.applied || [];
+  // gibt false zurück, wenn die Änderung nicht mehr passt (z. B. das andere Handy war schneller)
   if (op.t === 'swap' && !S.woche) return; // ohne Wochenplan nicht anwendbar – später nochmals
-  if (op.id) { if (h.applied.includes(op.id)) return; h.applied.push(op.id); if (h.applied.length > 500) h.applied.splice(0, h.applied.length - 500); }
+  if (op.id) { if (h.applied.includes(op.id)) return; h.applied.push(op.id); if (h.applied.length > 2000) h.applied.splice(0, h.applied.length - 2000); }
   const vr = (id) => h.vorrat.find((x) => x.id === id);
   switch (op.t) {
-    case 'plan': h.plan = clone(op.plan); h.planVon = op.von; break;
     case 'eintrag': h.eintraege[op.key] = Object.assign({}, h.eintraege[op.key] || {}, clone(op.patch)); break;
     case 'wunsch': h.wunsch = op.text; break;
     case 'ek.add': {
       const ex = findByName(h.einkauf, op.item.name);
+      if (ex && op.item.src && ex.src === op.item.src) return false; // dasselbe Rezept schon vom anderen Handy auf der Liste
       if (ex) {
         if (op.item.menge != null) {
           if (ex.menge != null && sameDim(ex.einheit, op.item.einheit)) ex.menge = r3(fromBase(toBase(ex.menge, ex.einheit)[0] + toBase(op.item.menge, op.item.einheit)[0], ex.einheit));
@@ -129,50 +102,94 @@ function applyOp(h, op) {
       break;
     }
     case 'ek.set': { const it = h.einkauf.find((x) => x.id === op.itemId); if (it) Object.assign(it, clone(op.patch)); break; }
-    case 'ek.del': h.einkauf = h.einkauf.filter((x) => x.id !== op.itemId); break;
-    case 'ek.put': if (!h.einkauf.some((x) => x.id === op.item.id) && !findByName(h.einkauf, op.item.name)) h.einkauf.push(clone(op.item)); break;
+    case 'ek.del': if (op.ref && !h.kauft[op.ref]) return false; h.einkauf = h.einkauf.filter((x) => x.id !== op.itemId); break;
+    case 'ek.put': if (op.ref && !h.kauft[op.ref]) return false; if (!h.einkauf.some((x) => x.id === op.item.id) && !findByName(h.einkauf, op.item.name)) h.einkauf.push(clone(op.item)); break;
     case 'vr.add': { const ex = findByName(h.vorrat, op.item.name); if (ex) { applyDelta(ex, op.item.menge, op.item.einheit); if (op.item.menge == null) ex.status = 'da'; ex.seit = op.item.seit; } else h.vorrat.push(clone(op.item)); break; }
     case 'vr.set': { const it = vr(op.itemId); if (it) Object.assign(it, clone(op.patch)); break; }
     case 'vr.delta': applyDelta(vr(op.itemId), op.d, op.e); break;
-    case 'vr.kauf': { // gekauft: Menge dazu, frisch datiert
-      let it = vr(op.itemId) || findByName(h.vorrat, op.name);
-      if (!it) { h.vorrat.push(clone(op.neu)); break; }
-      if (op.m != null) applyDelta(it, op.m, op.e); else if (it.status !== 'da' || it.menge == null) { it.status = 'da'; }
-      it.seit = op.seit; break;
+    case 'vr.kauf': { // gekauft: Menge dazu – aber nur, solange der Artikel noch auf der Liste steht (sonst doppelt)
+      const li = op.ekId ? h.einkauf.find((x) => x.id === op.ekId) : null;
+      if (op.ekId && !li && Object.values(h.kauft).some((k) => k.ekId === op.ekId)) return false; // anderes Handy hat es schon gekauft
+      if (li && op.migros && !li.migros) return false; // anderes Handy: «nicht gekommen»
+      const it = vr(op.itemId) || findByName(h.vorrat, op.name); let rec;
+      if (!it) { h.vorrat.push(clone(op.neu)); rec = { neu: true, itemId: op.neu.id }; }
+      else {
+        rec = { itemId: it.id, vorher: { menge: it.menge ?? null, einheit: it.einheit || '', status: it.status, seit: it.seit } };
+        if (op.m != null) applyDelta(it, op.m, op.e); else if (it.status !== 'da' || it.menge == null) it.status = 'da';
+        rec.nach = { menge: it.menge ?? null, einheit: it.einheit || '' }; it.seit = op.seit;
+      }
+      rec.ekId = op.ekId;
+      if (op.id) { h.kauft[op.id] = rec; const ks = Object.keys(h.kauft); if (ks.length > 100) delete h.kauft[ks[0]]; }
+      break;
+    }
+    case 'vr.unkauf': { // Kauf rückgängig: genau das zurücknehmen, was gebucht wurde
+      const k = h.kauft[op.ref]; if (!k) return false; delete h.kauft[op.ref];
+      const it = vr(k.itemId); if (!it) break;
+      if (k.neu) { h.vorrat = h.vorrat.filter((x) => x !== it); break; }
+      const v = k.vorher, n = k.nach;
+      if (v.menge != null && n.menge != null && it.menge != null && sameDim(v.einheit, n.einheit) && sameDim(it.einheit, n.einheit)) {
+        const [vb, u] = toBase(v.menge, v.einheit); applyDelta(it, vb - toBase(n.menge, n.einheit)[0], u);
+      } else Object.assign(it, { menge: v.menge, einheit: v.einheit, status: v.status });
+      it.seit = v.seit; break;
     }
     case 'vr.put': if (!h.vorrat.some((x) => x.id === op.item.id)) h.vorrat.push(clone(op.item)); break;
     case 'vr.del': h.vorrat = h.vorrat.filter((x) => x.id !== op.itemId); break;
-    case 'kal': h.kal = h.kal || {}; if (op.e == null) delete h.kal[op.date]; else h.kal[op.date] = clone(op.e); break;
-    case 'swap': { // nur tauschen, wenn beide Tage noch so sind wie beim Antippen
-      if (!S.woche) break; if (sig(entryFor(h, op.a)) !== op.ea || sig(entryFor(h, op.b)) !== op.eb) break;
-      h.kal = h.kal || {}; h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); break;
+    case 'kals': { // mehrere Tage zusammen zurücksetzen – nur wenn alle noch unverändert sind
+      if (op.set.some((x) => JSON.stringify(h.kal[x.date] ?? null) !== x.nur)) return false;
+      for (const x of op.set) { if (x.e == null) delete h.kal[x.date]; else h.kal[x.date] = clone(x.e); } break;
     }
-    case 'pers': h.pers = h.pers || {}; if (op.n == null) delete h.pers[op.date]; else h.pers[op.date] = op.n; break;
-    case 'fav': h.fav = h.fav || {}; h.fav[op.rid] = !!op.on; break;
+    case 'kal': { const k = entryFor(h, op.date); if (op.nur === undefined && k && k.t === 'r' && isCooked(h, op.date, k.r)) return false; } // gekochte Tage bleiben
+      if (op.nur !== undefined && JSON.stringify(h.kal[op.date] ?? null) !== op.nur) return false; // Rückgängig nur, solange niemand sonst geändert hat
+      if (op.e == null) delete h.kal[op.date]; else h.kal[op.date] = clone(op.e); break;
+    case 'swap': { // nur tauschen, wenn beide Tage noch so sind wie beim Antippen
+      const ea = entryFor(h, op.a), eb = entryFor(h, op.b);
+      if (sig(ea) !== op.ea || sig(eb) !== op.eb || [[op.a, ea], [op.b, eb]].some(([d, e]) => e && e.t === 'r' && isCooked(h, d, e.r))) return false;
+      h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); break;
+    }
+    case 'pers': { // als Differenz: zwei Handys je +1 = +2
+      const basis = op.basis || 3; const n = op.d != null ? Math.max(1, Math.min(20, (+h.pers[op.date] || basis) + op.d)) : op.n;
+      if (n == null || n === basis) delete h.pers[op.date]; else h.pers[op.date] = n; break;
+    }
+    case 'fav': h.fav[op.rid] = !!op.on; break;
     case 'ort': { const k = norm(op.name); h.lernen[k] = Object.assign({ n: op.name, c: 0 }, h.lernen[k] || {}, { ort: op.ort }); break; }
     case 'kochen': { // nur wenn noch nicht gekocht – sonst zieht ein zweites Handy nicht nochmals ab
-      const e = h.eintraege[op.key] || {}; if (e.gekocht) break;
+      const e = h.eintraege[op.key] || {}; if (e.gekocht) return false;
       const abzug = clone(op.abzug);
       for (const d of abzug) { const it = vr(d.itemId); if (!it) continue; if (d.leer) { d.vorher = { menge: it.menge, status: it.status, einheit: it.einheit }; it.menge = null; it.status = 'leer'; } else applyDelta(it, d.d, d.e); }
-      h.eintraege[op.key] = Object.assign({}, e, { gekocht: true, am: op.am, abzug }); break;
+      h.eintraege[op.key] = Object.assign({}, e, { gekocht: true, am: op.am, abzug, kid: op.id }); break;
     }
     case 'ungekocht': {
       const e = h.eintraege[op.key] || {}; if (!e.gekocht) break;
+      if (op.ref && e.kid !== op.ref) return false; // Rückgängig nur fürs eigene Kochen, nie das des anderen Handys
       for (const d of e.abzug || []) { const it = vr(d.itemId); if (!it) continue; if (d.leer) { if (it.status === 'leer' && d.vorher) Object.assign(it, d.vorher); } else applyDelta(it, -d.d, d.e); }
       h.eintraege[op.key] = Object.assign({}, e, { gekocht: false, abzug: null }); break;
     }
   }
 }
-function commit(ops, toastMsg, undoOps) {
-  for (const op of ops) S.pending.push(Object.assign({ id: uid(), at: Date.now() }, op));
-  ls.set('pending', S.pending);
+let inflight = new Set(); // gerade unterwegs zu GitHub
+function commit(ops, toastMsg, undoOps, keepOnUndo) {
+  const made = ops.map((op) => Object.assign({ id: uid(), at: Date.now() }, op)); S.pending.push(...made);
+  savePending();
   render();
-  if (toastMsg) toast(toastMsg, undoOps && undoOps.length ? () => commit(undoOps) : null);
+  if (toastMsg) toast(toastMsg, undoOps && undoOps.length ? () => {
+    // Noch nicht gesendet? Dann einfach streichen – so trifft Rückgängig nie Änderungen des anderen Handys.
+    const ids = new Set(made.map((o) => o.id));
+    if (!keepOnUndo && made.every((o) => S.pending.includes(o) && !o.tx && !inflight.has(o.id))) { S.pending = S.pending.filter((o) => !ids.has(o.id)); savePending(); render(); }
+    else commit(undoOps);
+  } : null);
   scheduleSync();
 }
 
+// App zweimal offen (Browser + Startbildschirm): offene Änderungen beider Fenster zusammenhalten
+function savePending() { ls.set('pending', S.pending); }
+window.addEventListener('storage', (e) => { // zusammenführen, nicht ersetzen
+  if (e.key !== 'wm.pending') return; let other = []; try { other = JSON.parse(e.newValue) || []; } catch (err) { return; }
+  const ids = new Set(other.map((o) => o.id)); const old = JSON.parse(e.oldValue || '[]').map((o) => o.id);
+  S.pending = other.concat(S.pending.filter((o) => !ids.has(o.id) && !old.includes(o.id))); render();
+});
+
 // ---------- Vorrat-Abgleich ----------
-function matchVorrat(h, name) { return findByName(h.vorrat, name) || (synonym(name) ? findByName(h.vorrat, synonym(name)) : null); }
+function matchVorrat(h, name) { name = String(name).split(':')[0]; return findByName(h.vorrat, name) || (synonym(name) ? findByName(h.vorrat, synonym(name)) : null); }
 function onList(h, name) { return h.einkauf.some((x) => same(x.name, name) || (synonym(name) && same(x.name, synonym(name)))); }
 function zStatus(h, z) {
   if (z.immer) return 'immer';
@@ -188,12 +205,26 @@ function zStatus(h, z) {
 // ---------- Kalender (Plan über das Datum) ----------
 // woche.json (Claude): rezepte, plan{datum:{r,reste}}, frei{datum:text}, offen[ids], mittag{datum:text}
 // haushalt.json (App): kal{datum:{t:'r'|'eigen'|'aus'|'wunsch'|'leer', r?, text?, reste?, moved?}}, pers{datum:n}, fav{rid:true}
+const arrOf = (x) => (Array.isArray(x) ? x : x ? [x] : []);
+const objOf = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
+function normRezept(r, id) { // kleine Formfehler von Claude dürfen nichts zum Absturz bringen
+  r = Object.assign({}, objOf(r));
+  r.titel = String(r.titel || id); r.portionen = Math.max(1, Math.round(+r.portionen || 3));
+  r.zutaten = arrOf(r.zutaten).filter((z) => z && z.name).map((z) => Object.assign({}, z, { name: String(z.name), menge: z.menge == null || isNaN(+z.menge) ? null : +z.menge, einheit: z.einheit ? String(z.einheit) : '' }));
+  r.schritte = arrOf(r.schritte).filter((s) => typeof s === 'string' || (s && typeof s.text === 'string'));
+  r.hinweise = arrOf(r.hinweise).filter((x) => x && typeof x === 'object');
+  r.steamer = arrOf(r.steamer).filter((s) => s != null).map((s) => (Array.isArray(s) ? s.map((x) => (x == null ? '' : String(x))) : ['', String(s)]));
+  return r;
+}
 function normWoche(w) {
-  if (!w) return null;
-  if (w.version === 2 || w.rezepte) return Object.assign({ rezepte: {}, plan: {}, frei: {}, offen: [], mittag: {} }, w);
-  w.gerichte = w.gerichte || {};
-  const plan = {}; for (const [d, id] of Object.entries(w.plan || {})) if (id) plan[d] = { r: id, reste: (w.gerichte[id] || {}).reste || '' };
-  return { version: 2, rezepte: w.gerichte || {}, plan, frei: w.frei || {}, offen: [], mittag: w.mittag || {}, fruehstueck: w.fruehstueck };
+  if (!w || typeof w !== 'object') return null;
+  if (!w.rezepte && w.gerichte) { // altes Format (nur noch Demo)
+    const plan = {}; for (const [d, id] of Object.entries(objOf(w.plan))) if (id) plan[d] = { r: id, reste: (w.gerichte[id] || {}).reste || '' };
+    w = { version: 2, rezepte: w.gerichte, plan, frei: w.frei, mittag: w.mittag };
+  }
+  const rezepte = {}; for (const [id, r] of Object.entries(objOf(w.rezepte))) if (r && typeof r === 'object') rezepte[id] = normRezept(r, id);
+  const plan = {}; for (const [d, p] of Object.entries(objOf(w.plan))) if (p) plan[d] = typeof p === 'string' ? { r: p } : p;
+  return Object.assign({}, w, { rezepte, plan, frei: objOf(w.frei), offen: arrOf(w.offen), mittag: objOf(w.mittag) });
 }
 function rez(id) { const r = S.woche && S.woche.rezepte[id]; return r ? Object.assign({ id }, r) : null; }
 function claudeEntry(date) {
@@ -204,7 +235,7 @@ function claudeEntry(date) {
 function entryFor(h, date) {
   const k = h.kal && h.kal[date]; const c = claudeEntry(date);
   if (k) {
-    const stale = k.hid !== undefined && (c ? (c.r || c.text) : null) !== k.hid; // Claude hat den Tag seither neu geplant
+    const stale = k.t === 'wunsch' && k.hid !== undefined && (c ? (c.r || c.text) : null) !== k.hid; // Wunsch erfüllt: Claude hat den Tag geplant
     if (!stale && !(k.t === 'r' && !rez(k.r))) return k.t === 'leer' ? null : k;
   }
   return c;
@@ -212,7 +243,8 @@ function entryFor(h, date) {
 function hidOf(date) { const c = claudeEntry(date); return c ? (c.r || c.text) : null; }
 function dishFor(h, date) { const e = entryFor(h, date); return e && e.t === 'r' ? rez(e.r) : null; }
 function ekey(date, rid) { return date + '|' + rid; }
-function persFor(h, date, r) { return (h.pers && h.pers[date]) || (r && r.portionen) || 3; }
+function persFor(h, date, r) { return Math.max(1, Math.min(20, Math.round(+h.pers[date] || +(r && r.portionen) || 3))); }
+function isCooked(h, date, rid) { return !!(h.eintraege[ekey(date, rid)] || {}).gekocht; }
 function niceRound(m, e) {
   if (e === 'g' || e === 'ml') return m >= 100 ? Math.round(m / 10) * 10 : Math.max(5, Math.round(m / 5) * 5);
   if (e === 'kg' || e === 'l') return Math.max(0.1, Math.round(m * 10) / 10);
@@ -241,11 +273,12 @@ function stats(h) { // pro Rezept: beste Bewertung, zuletzt gekocht
   return s;
 }
 function isFav(h, rid, st) { if (h.fav && h.fav[rid] !== undefined) return h.fav[rid]; return ((st || stats(h))[rid] || {}).sterne === 3; }
-function placedAhead(h, rid) { for (let i = -3; i < 60; i++) { const e = entryFor(h, addDays(today(), i)); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
+function placedOn(h, rid, skip) { for (let i = -3; i < 60; i++) { const d = addDays(today(), i); if (d === skip) continue; const e = entryFor(h, d); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
 function offenList(h) {
   const ids = new Set(S.woche.offen || []);
   for (const [d, p] of Object.entries(S.woche.plan || {})) if (d >= addDays(today(), -3) && p && p.r) ids.add(p.r);
-  return [...ids].filter((id) => rez(id) && !placedAhead(h, id) && !Object.keys(h.eintraege || {}).some((k) => k.endsWith('|' + id) && h.eintraege[k].gekocht));
+  const from = addDays(today(), -3); // früher gekochte Klassiker dürfen wieder auftauchen
+  return [...ids].filter((id) => rez(id) && !placedOn(h, id) && !Object.keys(h.eintraege).some((k) => k.slice(0, 10) >= from && k.endsWith('|' + id) && h.eintraege[k].gekocht));
 }
 function rawKal(h, date) { return h.kal && h.kal[date] ? clone(h.kal[date]) : null; }
 function plain(e) { if (!e) return { t: 'leer' }; const x = clone(e); delete x.claude; return x; }
@@ -253,23 +286,24 @@ function setDay(date, e, msg) {
   const h = H(); let ne = e;
   if (ne) { ne = Object.assign({}, ne, { hid: hidOf(date) }); if (ne.t === 'leer' && ne.hid == null) ne = null; }
   const before = entryFor(h, date);
-  const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedElsewhere(h, before.r, date) && !(h.eintraege[ekey(date, before.r)] || {}).gekocht;
-  commit([{ t: 'kal', date, e: ne }], msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date) }]);
+  if (before && before.t === 'r' && isCooked(h, date, before.r)) { toast('Schon gekocht – zuerst «Gekocht» zurücknehmen'); return; }
+  const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedOn(h, before.r, date) && !isCooked(h, date, before.r);
+  commit([{ t: 'kal', date, e: ne }], msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }]);
 }
-function placedElsewhere(h, rid, notDate) { for (let i = -3; i < 60; i++) { const d = addDays(today(), i); if (d === notDate) continue; const e = entryFor(h, d); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
 function moveDay(from, to, silentSame) {
   if (from === to) return;
   const h = H(); const a = entryFor(h, from), b = entryFor(h, to);
+  if (fixedDay(h, from, a) || fixedDay(h, to, b)) { toast('Gekochte und vergangene Tage bleiben, wie sie sind'); return; }
   const na = plain(a); if (na.t === 'r') na.moved = true; na.hid = hidOf(to);
   const nb = b ? plain(b) : { t: 'leer' }; if (nb.t === 'r') nb.moved = true; nb.hid = hidOf(from);
   if (nb.t === 'leer' && nb.hid == null) nb.t = '_del';
   commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb }], 'Verschoben auf ' + shortDate(to) + (b ? ' (getauscht)' : ''),
-    [{ t: 'kal', date: to, e: rawKal(h, to) }, { t: 'kal', date: from, e: rawKal(h, from) }]);
+    [{ t: 'kals', set: [{ date: to, e: rawKal(h, to), nur: JSON.stringify(na) }, { date: from, e: rawKal(h, from), nur: nb.t === '_del' ? 'null' : JSON.stringify(nb) }] }]);
 }
 function sig(e) { return e ? (e.t + ':' + (e.r || e.text || '')) : ''; }
 function entryTitle(e) {
   if (!e) return 'frei';
-  if (e.t === 'r') { const r = rez(e.r); return r ? r.titel : 'Rezept fehlt'; }
+  if (e.t === 'r') return rez(e.r).titel;
   if (e.t === 'wunsch') return 'Wunsch: ' + (e.text || '');
   return e.text || (e.t === 'aus' ? 'Auswärts' : 'Eigenes Gericht');
 }
@@ -282,14 +316,19 @@ function entryMeta(h, date, e) {
 }
 function mittagFor(h, date) { const m = (S.woche.mittag || {})[date]; if (!m) return ''; const y = addDays(date, -1); return (h.kal && h.kal[y]) || (h.kal && h.kal[date] && h.kal[date].t !== 'r') ? '' : m; }
 function missing(h, date) {
-  const r = dishFor(h, date); if (!r || (h.eintraege[ekey(date, r.id)] || {}).gekocht || date < today()) return false;
+  const r = dishFor(h, date); if (!r || isCooked(h, date, r.id) || date < today()) return false;
   return zutatenFor(h, date, r).some((z) => ['fehlt', 'wenig'].includes(zStatus(h, z)));
 }
 
 // ---------- Aktionen am Tag ----------
 function gekocht(date, r) {
   const h = H(); const key = ekey(date, r.id); const was = h.eintraege[key] || {};
-  if (was.gekocht) { commit([{ t: 'ungekocht', key }], 'Nicht gekocht – Vorrat zurückgebucht', [{ t: 'kochen', key, am: was.am || today(), abzug: was.abzug || [] }]); return; }
+  if (was.gekocht) { // nie mit einem zweiten Tipp aus Versehen
+    sheet('Doch nicht gekocht?', '<p class="muted">Die Zutaten kommen zurück in den Vorrat. Die Bewertung bleibt.</p><button class="btn line" data-x="un">Gekocht zurücknehmen</button>', (b) => {
+      if (b.dataset.x !== 'un') return; closeLayer();
+      commit([{ t: 'ungekocht', key }], 'Nicht gekocht – Vorrat zurückgebucht', [{ t: 'kochen', key, am: was.am || today(), abzug: was.abzug || [] }]);
+    }); return;
+  }
   const abzug = []; const work = clone(h);
   for (const z of zutatenFor(h, date, r)) {
     if (z.immer) continue;
@@ -301,17 +340,17 @@ function gekocht(date, r) {
     }
   }
   const n = new Set(abzug.map((d) => d.itemId)).size;
-  commit([{ t: 'kochen', key, am: today(), abzug }], n ? 'Gekocht · ' + n + ' Zutaten vom Vorrat abgezogen' : 'Als gekocht markiert', [{ t: 'ungekocht', key }]);
+  const kid = uid();
+  commit([{ id: kid, t: 'kochen', key, am: today(), abzug }], n ? 'Gekocht · Vorrat angepasst' : 'Als gekocht markiert', [{ t: 'ungekocht', key, ref: kid }]);
+}
+function bedarfOp(h, z, src) { // was noch fehlt (bei «wenig» nur die Differenz); src verhindert Doppeltes von zwei Handys
+  let m = z.menge ?? null; const e = z.einheit || ''; const v = matchVorrat(h, z.name);
+  if (v && v.status !== 'leer' && v.menge != null && m != null && sameDim(v.einheit, e)) m = niceRound(fromBase(toBase(m, e)[0] - toBase(v.menge, v.einheit)[0], e), e);
+  return { t: 'ek.add', item: { id: uid(), name: z.name, menge: m, einheit: m != null ? e : '', kat: katFor(h, z.name), src } };
 }
 function fehlendAufListe(date, r) {
   const h = H(); const ops = [];
-  for (const z of zutatenFor(h, date, r)) {
-    const s = zStatus(h, z); if (s !== 'fehlt' && s !== 'wenig') continue;
-    let m = z.menge ?? null, e = z.einheit || '';
-    const v = matchVorrat(h, z.name);
-    if (s === 'wenig' && v && v.menge != null && m != null && sameDim(v.einheit, e)) m = niceRound(fromBase(toBase(m, e)[0] - toBase(v.menge, v.einheit)[0], e), e);
-    ops.push({ t: 'ek.add', item: { id: uid(), name: z.name, menge: m, einheit: m != null ? e : '', kat: katFor(h, z.name) } });
-  }
+  for (const z of zutatenFor(h, date, r)) { const s = zStatus(h, z); if (s === 'fehlt' || s === 'wenig') ops.push(bedarfOp(h, z, ekey(date, r.id))); }
   if (!ops.length) { toast('Alles da oder schon auf der Liste'); return; }
   commit(ops, ops.length + ' Zutaten auf der Liste', ops.map((o) => ({ t: 'ek.del', itemId: o.item.id })));
 }
@@ -323,46 +362,47 @@ function renderHeute(h) {
   const wd = weekDates(weekStart(date)); let anyMiss = false;
   const strip = wd.map((d) => { const miss = missing(h, d); if (miss) anyMiss = true; const x = pd(d);
     return '<button data-act="goday" data-d="' + d + '" aria-current="' + (d === date ? 'date' : 'false') + '" class="' + (d === today() ? 'td' : '') + '" aria-label="' + esc(dayLabel(d)) + (miss ? ', es fehlt etwas' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b>' + (miss ? '<i class="miss"></i>' : '') + '</button>'; }).join('');
-  let html = '<div class="daynav"><button class="iconbtn" data-act="day" data-d="-1" aria-label="Vorheriger Tag">' + ICON.left + '</button>' +
+  let html = '<div class="pnav"><button class="iconbtn" data-act="day" data-d="-1" aria-label="Vorheriger Tag">' + ICON.left + '</button>' +
     '<div class="lbl"><b>' + esc(dayLabel(date)) + '</b><span>' + relLabel(date) + (date !== today() ? ' · <button class="linkbtn" data-act="today">zu heute</button>' : '') + '</span></div>' +
     '<button class="iconbtn" data-act="day" data-d="1" aria-label="Nächster Tag">' + ICON.right + '</button></div>' +
-    '<div class="strip">' + strip + '</div>' + (anyMiss ? '<p class="legend"><i></i>Punkt = es fehlt noch etwas fürs Abendessen</p>' : '');
+    '<div class="strip">' + strip + '</div>' + (anyMiss ? '<p class="legend"><i></i>fehlt noch etwas</p>' : '');
   const mit = mittagFor(h, date);
   if (!r) {
     const t = e ? entryTitle(e) : 'Noch nichts geplant';
     html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc(t) + '</div>' +
       (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
-      '<div class="row2">' + (!e || e.t === 'wunsch' ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Liebling wählen</button>' : '') +
+      '<div class="row2">' + (!e || e.t === 'wunsch' ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Lieblinge</button>' : '') +
       '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
     if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
     $('#view').innerHTML = html; return;
   }
-  const en = h.eintraege[ekey(date, r.id)] || {};
+  const en = h.eintraege[ekey(date, r.id)] || {}; const pers = persFor(h, date, r);
   const zs = zutatenFor(h, date, r).map((z) => ({ z, s: en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z) }));
   const need = zs.filter((x) => x.s !== 'immer'); const ok = need.filter((x) => x.s === 'da').length;
   const nMiss = zs.filter((x) => x.s === 'fehlt' || x.s === 'wenig').length;
   const fav = isFav(h, r.id);
-  html += '<div class="card"><div class="ctop"><div class="eyebrow">Abendessen' + (date === today() ? ' · heute' : '') + '</div>' +
+  html += '<div class="card"><div class="ctop"><div class="eyebrow">Abendessen</div>' +
     '<button class="iconbtn fav" data-act="fav" data-r="' + esc(r.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Aus den Lieblingen entfernen' : 'Zu den Lieblingen') + '">' + (fav ? ICON.heartOn : ICON.heart) + '</button></div>' +
     '<div class="dish-title">' + esc(r.titel) + '</div>' + (r.untertitel ? '<p class="sub">' + esc(r.untertitel) + '</p>' : '') +
     '<div class="chips">' + [r.zeit, r.methode].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') +
     (e.moved ? '<span class="chip warm">verschoben' + (e.reste ? ' – Reste-Hinweis prüfen' : '') + '</span>' : e.reste ? '<span class="chip warm">' + esc(e.reste) + '</span>' : '') + '</div>' +
-    '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-act="pers" data-d="-1" aria-label="eine Portion weniger">−</button><span>' + persFor(h, date, r) + '</span><button data-act="pers" data-d="1" aria-label="eine Portion mehr">+</button></div></div>' +
-    '<button class="btn primary" data-act="cook">' + ICON.play + ' Kochen starten</button>' +
-    '<div class="row2"><button class="btn line" data-act="gekocht" aria-pressed="' + (en.gekocht ? 'true' : 'false') + '">' + ICON.check + (en.gekocht ? ' Gekocht' : ' Gekocht') + '</button>' +
+    '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-act="pers" data-d="-1" aria-label="eine Portion weniger">−</button><span>' + pers + '</span><button data-act="pers" data-d="1" aria-label="eine Portion mehr">+</button></div></div>' +
+    '<button class="btn ' + (en.gekocht || date < today() ? 'line' : 'primary') + '" data-act="cook">' + ICON.play + ' Kochen starten</button>' +
+    '<div class="row2">' + (date <= today() ? '<button class="btn line" data-act="gekocht" aria-label="' + (en.gekocht ? 'Gekocht – antippen zum Zurücknehmen' : 'Als gekocht markieren') + '" aria-pressed="' + !!en.gekocht + '">' + (en.gekocht ? ICON.check + ' Gekocht' : 'Gekocht') + '</button>' : '') +
     '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
   if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
   html += '<h2 class="sec">Zutaten <small>' + (en.gekocht ? 'verwendet' : ok + ' von ' + need.length + ' da') + '</small></h2>' +
-    (nMiss && !en.gekocht ? '<button class="btn line" data-act="fehlend">' + ICON.einkauf + ' Fehlendes auf die Liste (' + nMiss + ')</button>' : '') + '<div class="ing">' +
+    (nMiss >= 2 && !en.gekocht ? '<button class="btn line" data-act="fehlend">' + ICON.einkauf + ' Fehlendes auf die Liste (' + nMiss + ')</button>' : '') + '<div class="ing">' +
     zs.map(({ z, s }, i) => {
-      const lab = { da: 'da', wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', immer: 'immer da', verw: '' }[s];
+      const lab = { wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', immer: 'immer da' }[s];
       const btn = s === 'fehlt' || s === 'wenig';
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div>' +
         '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>' +
-        (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
+        (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>'
+          : s === 'da' ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
     }).join('') + '</div>';
-  if (r.steamer && r.steamer.length) html += '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>';
-  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div><ol class="steps">' + (r.schritte || []).map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
+  html += steamerHtml(r);
+  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div>' + persNote(r, pers) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
     (r.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
   if (en.gekocht || date <= today()) {
     const seg = (field, opts, lab) => '<div class="seg" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (en[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
@@ -373,35 +413,37 @@ function renderHeute(h) {
   }
   $('#view').innerHTML = html;
 }
+function steamerHtml(r) { return r.steamer.length ? '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : ''; }
+function persNote(r, pers) { return pers !== r.portionen ? '<p class="muted small">Zahlen im Text gelten für ' + r.portionen + ' Portionen – die Zutaten oben sind umgerechnet.</p>' : ''; }
 
 // ---------- Woche (Montag bis Sonntag) ----------
 function renderWoche(h) {
   if (!S.wk) S.wk = defaultWeek();
   const ds = weekDates(S.wk); const cur = S.wk === defaultWeek();
   S.wkSlots = ds.map((d) => entryFor(h, d));
-  let html = '<div class="wknav"><button class="iconbtn" data-act="wk" data-d="-1" aria-label="Vorherige Woche">' + ICON.left + '</button>' +
+  let html = '<div class="pnav"><button class="iconbtn" data-act="wk" data-d="-1" aria-label="Vorherige Woche">' + ICON.left + '</button>' +
     '<div class="lbl"><b>KW ' + kwNum(S.wk) + '</b><span>' + pd(ds[0]).getDate() + '. ' + (pd(ds[0]).getMonth() !== pd(ds[6]).getMonth() ? MON[pd(ds[0]).getMonth()].slice(0, 3) + ' ' : '') + '– ' + pd(ds[6]).getDate() + '. ' + MON[pd(ds[6]).getMonth()] +
     (S.wk === weekStart(today()) ? ' · diese Woche' : S.wk === weekStart(addDays(today(), 7)) ? ' · nächste Woche' : '') + (cur ? '' : ' · <button class="linkbtn" data-act="wktoday">' + (pd(today()).getDay() % 6 === 0 ? 'zu nächster Woche' : 'zu heute') + '</button>') + '</span></div>' +
     '<button class="iconbtn" data-act="wk" data-d="1" aria-label="Nächste Woche">' + ICON.right + '</button></div>';
   html += '<div class="wk" id="wk">' + ds.map((d) => { const x = pd(d); return '<div class="d' + (d === today() ? ' today' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b></div>'; }).join('') +
     '<div class="cards" id="wkCards" style="grid-row: 1 / span 7">' + cardsHtml(h, S.wkSlots, ds) + '</div></div>' +
-    '<p class="muted center">Antippen zum Ändern · am Griff oder lange drücken zum Verschieben</p>';
+    '<p class="muted center">Tippen = ändern · am Griff ziehen = verschieben</p>';
   const off = offenList(h);
   if (off.length) html += '<div class="card"><h2 class="sec">Noch nicht eingeplant</h2><div class="sugg">' + off.map((id) => '<button data-act="offen" data-r="' + esc(id) + '">' + esc(rez(id).titel) + '</button>').join('') + '</div><p class="muted">Antippen und einen Tag wählen.</p></div>';
-  html += '<div class="card"><label class="sec" for="wunsch" style="font-weight:700">Wunsch für die nächste Planung</label><textarea id="wunsch" placeholder="z. B. mal wieder Gschwellti mit Käse">' + esc(h.wunsch || '') + '</textarea></div>';
+  html += '<div class="card"><label class="sec" for="wunsch" style="font-weight:700">Allgemeine Wünsche an Claude</label><textarea id="wunsch" placeholder="z. B. mal wieder Gschwellti mit Käse">' + esc(h.wunsch || '') + '</textarea></div>';
   $('#view').innerHTML = html;
 }
 function cardsHtml(h, slots, ds) {
   return slots.map((e, i) => {
     const d = ds[i]; const r = e && e.t === 'r' ? rez(e.r) : null;
-    const done = r && (h.eintraege[ekey(d, r.id)] || {}).gekocht;
+    const en = r ? h.eintraege[ekey(d, r.id)] || {} : {}; const done = !!en.gekocht; const past = d < today();
     const cls = !e ? ' free' : e.t === 'wunsch' ? ' wish' : e.t === 'aus' ? ' out' : e.t === 'eigen' ? ' own' : '';
-    return '<div class="c' + cls + (done ? ' done' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + esc(entryMeta(h, d, e)) + '</span></button>' +
-      (done ? '<span class="tag">' + (((h.eintraege[ekey(d, r.id)] || {}).sterne) ? '★'.repeat(h.eintraege[ekey(d, r.id)].sterne) : 'gekocht') + '</span>' : '') + (e ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
+    return '<div class="c' + cls + (done ? ' done' : '') + (past ? ' past' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + (e || !past ? esc(entryMeta(h, d, e)) : '') + '</span></button>' +
+      (done ? '<span class="tag">' + (en.sterne ? '★'.repeat(Math.min(3, en.sterne)) : 'gekocht') + '</span>' : '') + (e && !fixedDay(h, d, e) ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
   }).join('');
 }
 let drag = null, press = null;
-function fixedDay(h, d, e) { return d < today() || (e && e.t === 'r' && (h.eintraege[ekey(d, e.r)] || {}).gekocht); }
+function fixedDay(h, d, e) { return d < today() || (e && e.t === 'r' && isCooked(h, d, e.r)) || (e && e.claude && e.t === 'aus'); } // Ferientage von Claude bleiben
 function startDrag(i, y, pid) {
   const box = $('#wkCards'); if (!box || !S.wkSlots) return;
   const ds = weekDates(S.wk); const h = H();
@@ -414,9 +456,11 @@ function startDrag(i, y, pid) {
 function wkDown(e) {
   if (!$('#wkCards') || e.button > 0) return;
   const hd = e.target.closest('[data-handle]');
-  if (hd && hd.dataset.handle !== undefined && hd.dataset.handle !== '') { e.preventDefault(); startDrag(+hd.dataset.handle, e.clientY, e.pointerId); return; }
   const c = e.target.closest('#wkCards .c'); if (!c) return;
-  press = { x: e.clientX, y: e.clientY, pid: e.pointerId, t: setTimeout(() => { const p = press; press = null; if (p) { lastAct = Date.now() + 600; startDrag(+c.dataset.i, p.y, p.pid); } }, 400) };
+  const onHandle = hd && hd.dataset.handle;
+  if (onHandle && e.pointerType === 'mouse') { e.preventDefault(); startDrag(+hd.dataset.handle, e.clientY, e.pointerId); return; }
+  // Finger: am Griff kurz (0,2 s), sonst lange (0,4 s) halten – wer nur scrollt, verschiebt nichts
+  press = { x: e.clientX, y: e.clientY, pid: e.pointerId, t: setTimeout(() => { const p = press; press = null; if (p) { lastAct = Date.now() + 600; startDrag(+c.dataset.i, p.y, p.pid); } }, onHandle ? 200 : 400) };
 }
 function wkMove(e) {
   if (press && (Math.abs(e.clientX - press.x) > 8 || Math.abs(e.clientY - press.y) > 8)) { clearTimeout(press.t); press = null; }
@@ -449,14 +493,15 @@ function sheet(title, body, handler) {
 }
 function openDay(date) {
   const h = H(); const e = entryFor(h, date); const claude = claudeEntry(date);
-  const done = e && e.t === 'r' && (h.eintraege[ekey(date, e.r)] || {}).gekocht; const past = date < today();
-  const btn = (x, label, cls) => '<button class="btn ' + (cls || 'line') + ' left" data-x="' + x + '">' + label + '</button>';
-  sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' +
-    (e && e.t === 'r' ? '<button class="btn primary" data-x="view">' + ICON.play + ' Ansehen · Portionen · Zutaten</button>' : '') +
-    '<div class="grid2">' + btn('rezept', ICON.book + ' Rezept wählen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', ICON.pen + ' Eigenes Gericht') + btn('aus', ICON.out + ' Auswärts') + btn('reste', ICON.check + ' Reste') +
-    (!past && !(e && e.t === 'r') ? btn('wunsch', ICON.star + ' Wunsch an Claude') : '') +
-    (e && !done && !past ? btn('move', ICON.move + ' Verschieben') : '') + (e && !done ? btn('leer', ICON.x + ' Leeren') : '') + '</div>' +
-    (h.kal && h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : ''), (b) => {
+  const done = e && e.t === 'r' && isCooked(h, date, e.r); const past = date < today();
+  const btn = (x, label, cls) => '<button class="btn ' + (cls || 'line') + '" data-x="' + x + '">' + label + '</button>';
+  const view = e && e.t === 'r' && !(S.tab === 'heute' && (S.day || today()) === date) ? '<button class="btn primary" data-x="view">Ansehen</button>' : '';
+  sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' + view +
+    (done ? '<p class="muted">Schon gekocht. Zum Ändern zuerst «Gekocht» antippen und zurücknehmen.</p>'
+      : '<div class="grid2">' + btn('rezept', 'Rezept wählen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', 'Eigenes Gericht') + btn('aus', 'Auswärts') + btn('reste', 'Reste') +
+        (!past && !(e && e.t === 'r') ? btn('wunsch', 'Wunsch an Claude') : '') +
+        (e && !past ? btn('move', 'Verschieben') : '') + (e ? btn('leer', 'Leeren') : '') + '</div>' +
+        (h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : '')), (b) => {
     const x = b.dataset.x;
     if (x === 'view') { closeLayer(); S.day = date; S.dayAuto = false; return goTab('heute', -1); }
     if (x === 'rezept') return openPicker(date);
@@ -470,22 +515,18 @@ function openDay(date) {
   });
 }
 function openText(date, t, title, ph, val) {
+  const save = (strict) => { const v = $('#txIn').value.trim(); if (!v) { if (strict) $('#txIn').focus(); else closeLayer(); return; } closeLayer(); setDay(date, { t, text: v.slice(0, 80) }, t === 'wunsch' ? 'Wunsch eingetragen – Claude plant ihn ein' : shortDate(date) + ': ' + v.slice(0, 40)); };
   sheet(title + ' · ' + shortDate(date), '<div><label for="txIn">' + (t === 'wunsch' ? 'Was wünscht ihr euch?' : 'Was gibt es?') + '</label><input class="txt" id="txIn" maxlength="80" placeholder="' + esc(ph) + '" value="' + esc(val || '') + '"></div>' +
-    '<button class="btn primary" data-x="ok">Speichern</button>', (b) => {
-    if (b.dataset.x !== 'ok') return;
-    const v = $('#txIn').value.trim(); if (!v) { $('#txIn').focus(); return; }
-    closeLayer(); setDay(date, { t, text: v.slice(0, 80) }, t === 'wunsch' ? 'Wunsch eingetragen – Claude plant ihn ein' : shortDate(date) + ': ' + v);
-  });
-  const save = () => { const v = $('#txIn').value.trim(); if (!v) return closeLayer(); closeLayer(); setDay(date, { t, text: v.slice(0, 80) }, t === 'wunsch' ? 'Wunsch eingetragen – Claude plant ihn ein' : shortDate(date) + ': ' + v.slice(0, 40)); };
+    '<button class="btn primary" data-x="ok">Speichern</button>', (b) => { if (b.dataset.x === 'ok') save(true); });
   sheetEnter = save; const l = $('#layer'); const inner = l.onclick; l.onclick = (ev) => { if (ev.target.classList.contains('scrim')) return save(); inner(ev); };
   setTimeout(() => { const i = $('#txIn'); if (i) i.focus(); }, 50);
 }
 function openMove(from, rid) {
   const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
-  const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (e && e.claude && e.t === 'aus') continue; uniq.push(d); }
+  const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if ((e && e.claude && e.t === 'aus') || fixedDay(h, d, e)) continue; uniq.push(d); }
   const title = rid ? rez(rid).titel : 'Verschieben';
   sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
-    return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
+    return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
     if (b.dataset.x !== 'to') return; closeLayer();
     if (rid) setDay(b.dataset.d, { t: 'r', r: rid }, rez(rid).titel + ' am ' + shortDate(b.dataset.d));
     else moveDay(from, b.dataset.d);
@@ -532,41 +573,40 @@ function openPicker(date, gruppe) {
 }
 
 // ---------- Kochmodus ----------
-let wakeLock = null, cookRedraw = null, wantLock = false;
+let wakeLock = null, cookRedraw = null, cookKey = null, wantLock = false;
 async function lockScreen() { wantLock = true; try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { const wl = await navigator.wakeLock.request('screen'); if (!wantLock) { wl.release().catch(() => {}); return; } wakeLock = wl; wakeLock.addEventListener('release', () => { wakeLock = null; }); if (cookRedraw) cookRedraw(); const w = $('#wakeNote'); if (w) w.hidden = false; } } catch (e) { wakeLock = null; } }
 function unlockScreen() { wantLock = false; if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
-function stepText(s) { return typeof s === 'string' ? s : s.text; }
+function stepText(s) { return typeof s === 'string' ? s : s ? s.text : ''; }
 const STEPSTOP = new Set(['best', 'packung', 'oder', 'kleine', 'kleiner', 'grosse', 'grosser', 'frische', 'gekochte', 'gehackte', 'passierte', 'neuen', 'gleich', 'einfrieren', 'servieren', 'stangen', 'scheiben', 'nature', 'migros', 'alnatura', 'optigal', 'pelican', 'longobardi', 'bronzo', 'sole', 'fein', 'braun', 'atlantisch', 'tiefkuhler', 'annas', 'anna', 'fertig', 'assortiert']);
-const STEPALIAS = { parmigiano: ['parmesan'], rindshackfleisch: ['hack', 'hackfleisch'], milchdrink: ['milch'], kalbsbratkugeli: ['kugeli'], bratkugeli: ['kugeli'], risottoreis: ['reis'], langkornreis: ['reis'], basmatireis: ['reis'], lachsfilets: ['lachs'], lachsfilet: ['lachs'], dorschfilets: ['dorsch'], pouletschnitzel: ['poulet'], pouletbrust: ['poulet'], pouletschenkel: ['poulet'], kidneybohnen: ['bohnen'], raclettekase: ['raclette', 'kase'], lasagneblatter: ['lasagne', 'blatter'], eier: ['ei', 'eier'], pizzateig: ['teig'], halbrahm: ['rahm'], saucenhalbrahm: ['rahm'], kalbsgeschnetzeltes: ['fleisch', 'geschnetzeltes'], reibkase: ['kase'], blattspinat: ['spinat'], erbsli: ['erbsli', 'erbsen'] };
+const STEPALIAS = { knoblauchzehen: ['knoblauch'], knoblauchzehe: ['knoblauch'], zichoriensalat: ['zichorie'], butternut: ['kurbis'], dorsch: ['dorsch', 'fisch'], luganighe: ['wurst'], kabiswurst: ['wurst'], bratwurste: ['wurst', 'wurste'], raclette: ['raclette', 'kase'], lorbeerblatt: ['lorbeer'], parmesan: ['parmesan', 'parmigiano'], parmigiano: ['parmesan'], rindshackfleisch: ['hack', 'hackfleisch'], milchdrink: ['milch'], kalbsbratkugeli: ['kugeli'], bratkugeli: ['kugeli'], risottoreis: ['reis'], langkornreis: ['reis'], basmatireis: ['reis'], lachsfilets: ['lachs', 'fisch'], lachsfilet: ['lachs', 'fisch'], dorschfilets: ['dorsch', 'fisch'], pouletschnitzel: ['poulet'], pouletbrust: ['poulet'], pouletschenkel: ['poulet'], kidneybohnen: ['bohnen'], raclettekase: ['raclette', 'kase'], lasagneblatter: ['lasagne', 'blatter'], eier: ['ei', 'eier', 'spiegeleier'], pizzateig: ['teig'], halbrahm: ['rahm'], saucenhalbrahm: ['rahm'], kalbsgeschnetzeltes: ['fleisch', 'geschnetzeltes'], reibkase: ['kase'], blattspinat: ['spinat'], erbsli: ['erbsli', 'erbsen'] };
 function stepZutaten(s, zs) { // Zutaten, die in diesem Schritt vorkommen
   if (s && typeof s === 'object' && Array.isArray(s.z)) return s.z.map((i) => zs[i]).filter(Boolean);
   const words = norm(stepText(s)).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean);
-  const hit = (w) => [w, ...(STEPALIAS[w] || [])].some((k) => words.some((t) => k.length <= 3 ? t === k : t.startsWith(k.slice(0, Math.max(4, k.length - 2))) || (t.length >= 5 && k.endsWith(t))));
-  return zs.filter((z) => norm(z.name).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
+  const hit = (w) => [w, ...(STEPALIAS[w] || [])].some((k) => words.some((t) => k.length <= 3 ? t === k : t.startsWith(k.slice(0, Math.max(k.length >= 5 ? 5 : 4, k.length - 2))) || (t.length >= 5 && k.endsWith(t))));
+  return zs.filter((z) => norm(String(z.name).split(/[:.]/)[0]).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
 }
 function openCook(date, r) {
-  const zs = zutatenFor(H(), date, r);
-  let i = 0, showZ = false, lastNav = 0; const steps = r.schritte || [];
+  const h0 = H(); const zs = zutatenFor(h0, date, r); const pers = persFor(h0, date, r);
+  let i = 0, lastNav = 0; const steps = r.schritte; let showZ = !steps.length;
   const zrow = (z) => '<div><b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b><span>' + esc(fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : '')) + '</span></div>';
   const draw = () => {
     const last = i >= steps.length - 1; const sz = stepZutaten(steps[i], zs);
     $('#layer').innerHTML = '<div class="cook" role="dialog" aria-modal="true" aria-label="Kochmodus: ' + esc(r.titel) + '">' +
-      '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(r.titel) + ' · ' + persFor(H(), date, r) + ' Portionen</div>' +
-      '<button class="btn line small" data-c="zut" aria-pressed="' + showZ + '">' + (showZ ? 'Schritte' : 'Alle Zutaten') + '</button></div>' +
+      '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(r.titel) + '</div>' +
+      (steps.length ? '<button class="btn line small" data-c="zut" aria-pressed="' + showZ + '">' + (showZ ? 'Schritte' : 'Alle Zutaten') + '</button>' : '') + '</div>' +
       '<div class="prog" aria-hidden="true">' + steps.map((_, k) => '<i class="' + (k <= i ? 'on' : '') + '"></i>').join('') + '</div>' +
-      '<div class="body" aria-live="polite">' + (showZ ? '<div class="zl">' + zs.map(zrow).join('') + '</div>'
-        : '<div class="num">Schritt ' + (i + 1) + ' von ' + steps.length + '</div>' +
+      '<div class="body" aria-live="polite">' + (showZ ? '<div class="num">Alle Zutaten · ' + pers + ' Portionen</div><div class="zl">' + zs.map(zrow).join('') + '</div>' + steamerHtml(r)
+        : '<div class="num">Schritt ' + (i + 1) + ' von ' + steps.length + ' · ' + pers + ' Portionen</div>' +
           (sz.length ? '<div class="zl step-z">' + sz.map(zrow).join('') + '</div>' : '') +
-          '<p class="step">' + esc(stepText(steps[i] || '')) + '</p>' +
-          (i === 0 && r.steamer ? '<div class="steamer" style="margin-top:20px"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : '')) + '</div>' +
-      '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' +
+          '<p class="step">' + esc(stepText(steps[i])) + '</p>' + (i === 0 ? persNote(r, pers) + steamerHtml(r) : '')) + '</div>' +
+      (i === 0 && !showZ ? '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' : '') +
       '<div class="nav"><button class="btn back" data-c="back" ' + (i === 0 ? 'disabled' : '') + '>Zurück</button>' +
       (last ? '<button class="btn next" data-c="close">Schliessen</button>' : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
   };
   const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; showZ = false; draw(); } };
-  const close = () => { cookRedraw = null; document.removeEventListener('keydown', key); closeLayer(); if (S.tab !== 'einkauf') unlockScreen(); };
-  const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
-  draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', key);
+  const close = () => { closeLayer(); if (S.tab !== 'einkauf') unlockScreen(); };
+  cookKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+  draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', cookKey);
   setLayerHandler((e) => {
     const b = e.target.closest('[data-c]'); if (!b) return;
     const c = b.dataset.c;
@@ -586,29 +626,29 @@ function addEinkauf(name, menge, einheit) {
   const h = H();
   commit([{ t: 'ek.add', item: { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) } }]);
 }
-function kaufOps(h, it) {
-  const ops = [{ t: 'ek.del', itemId: it.id }], undo = [{ t: 'ek.put', item: clone(it) }];
-  const v = matchVorrat(h, it.name);
+// Kauf: erst in den Vorrat buchen (nur solange der Artikel noch auf der Liste ist), dann von der Liste nehmen.
+// Rückgängig nimmt genau das zurück, was gebucht wurde (h.kauft).
+function kaufOps(h, it, lieferung) {
+  const v = matchVorrat(h, it.name); const kid = uid();
   const neu = { id: uid(), name: it.name, ort: ortFor(h, it.name, it.kat), menge: it.menge ?? null, einheit: it.einheit || '', status: 'da', seit: today() };
-  ops.push({ t: 'vr.kauf', itemId: v ? v.id : null, name: it.name, m: it.menge ?? null, e: it.einheit || '', seit: today(), neu });
-  if (v) {
-    if (it.menge != null && v.menge != null && sameDim(v.einheit, it.einheit)) undo.push({ t: 'vr.delta', itemId: v.id, d: -it.menge, e: it.einheit });
-    else undo.push({ t: 'vr.set', itemId: v.id, patch: { menge: v.menge, einheit: v.einheit, status: v.status } });
-    undo.push({ t: 'vr.set', itemId: v.id, patch: { seit: v.seit } });
-  } else undo.push({ t: 'vr.del', itemId: neu.id });
-  return [ops, undo];
+  return [[{ id: kid, t: 'vr.kauf', ekId: it.id, migros: !!(lieferung && it.migros), itemId: v ? v.id : null, name: it.name, m: it.menge ?? null, e: it.einheit || '', seit: today(), neu }, { t: 'ek.del', itemId: it.id, ref: kid }],
+    [{ t: 'ek.put', ref: kid, item: clone(it) }, { t: 'vr.unkauf', ref: kid }]];
 }
-const buying = new Map();
+// Im Laden: Angetipptes bleibt durchgestrichen stehen und wird erst nach 3 s Ruhe gemeinsam in den Vorrat gelegt –
+// so rutscht keine Zeile unter dem Finger weg.
+const buying = new Set(); let buyTimer = null;
 function toggleKauf(id) {
-  if (buying.has(id)) { clearTimeout(buying.get(id)); buying.delete(id); render(); return; }
-  buying.set(id, setTimeout(() => { buying.delete(id); kaufen(id); }, 1600));
+  if (buying.has(id)) buying.delete(id); else buying.add(id);
+  clearTimeout(buyTimer); if (buying.size) buyTimer = setTimeout(() => flushBuying(), 3000);
   render();
 }
-function flushBuying() { for (const [id, t] of buying) { clearTimeout(t); buying.delete(id); kaufen(id, true); } }
-function kaufen(id, silent) {
-  const h = H(); const it = h.einkauf.find((x) => x.id === id); if (!it) return;
-  const [ops, undo] = kaufOps(h, it);
-  commit(ops, silent ? null : it.name + ' ist im Vorrat', undo);
+function flushBuying(silent) {
+  clearTimeout(buyTimer); if (!buying.size) return;
+  const h = H(); let ops = [], undo = [], names = [];
+  for (const id of buying) { const it = h.einkauf.find((x) => x.id === id); if (!it) continue; const [o, u] = kaufOps(h, it); for (const op of o) applyOp(h, op); ops = ops.concat(o); undo = undo.concat(u); names.push(it.name); }
+  buying.clear(); if (!ops.length) { render(); return; }
+  lastAct = Date.now(); lastKey = 'kaufen|';
+  commit(ops, silent ? null : names.length === 1 ? names[0] + ' ist im Vorrat' : names.length + ' Sachen im Vorrat', undo);
 }
 function openLieferung() {
   const off = new Set();
@@ -618,12 +658,12 @@ function openLieferung() {
     const n = items.filter((x) => !off.has(x.id)).length;
     $('#layer').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">' +
       '<div class="shead"><h3 id="shT">Lieferung auspacken</h3><button class="iconbtn" data-l="cancel" aria-label="Schliessen">' + ICON.x + '</button></div>' +
-      '<p class="muted">Was nicht gekommen ist, antippen. Es bleibt auf der Liste.</p>' +
+      '<p class="muted">Was nicht gekommen ist, antippen. Es bleibt auf der Liste.</p>' + (S.sync === 'busy' ? '<p class="muted small">Wird mit dem anderen Handy abgeglichen…</p>' : '') +
       '<div class="list">' + items.map((it) => { const o = off.has(it.id); return '<button class="r rowbtn" data-l="' + esc(it.id) + '" aria-pressed="' + !o + '"><span class="chk"><i class="' + (o ? '' : 'on') + '"></i></span>' +
         '<span class="nm"><b class="' + (o ? 'gone' : '') + '">' + esc(it.name) + '</b><span>' + (o ? 'nicht gekommen' : esc(fmtQty(it.menge, it.einheit))) + '</span></span></button>'; }).join('') + '</div>' +
       '<div class="stick"><button class="btn primary nowrap" data-l="ok">' + n + ' in den Vorrat</button></div></div></div>';
   };
-  draw();
+  draw(); lieferRedraw = draw; if (!demo()) syncNow(); // frisch abgleichen: hat das andere Handy schon ausgepackt?
   setLayerHandler((e) => {
     const b = e.target.closest('[data-l]');
     if (!b) { if (e.target.classList.contains('scrim')) closeLayer(); return; }
@@ -634,9 +674,9 @@ function openLieferung() {
       const h = H(); let ops = [], undo = [], n = 0, k = 0;
       for (const cur of h.einkauf.filter((x) => x.migros)) {
         if (off.has(cur.id)) { ops.push({ t: 'ek.set', itemId: cur.id, patch: { migros: false } }); undo.push({ t: 'ek.set', itemId: cur.id, patch: { migros: true } }); k++; continue; }
-        const [o, u] = kaufOps(h, cur); for (const op of o) applyOp(h, op); ops = ops.concat(o); undo = undo.concat(u); n++;
+        const [o, u] = kaufOps(h, cur, true); for (const op of o) applyOp(h, op); ops = ops.concat(o); undo = undo.concat(u); n++;
       }
-      commit(ops, n + ' im Vorrat' + (k ? ', ' + k + ' auf der Liste' : ''), undo.reverse());
+      commit(ops, n + ' im Vorrat' + (k ? ', ' + k + ' auf der Liste' : ''), undo);
       return;
     }
     if (off.has(v)) off.delete(v); else off.add(v);
@@ -653,14 +693,16 @@ function gh(path, opt = {}) {
   const headers = Object.assign({ Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, opt.headers || {});
   return fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + path, Object.assign({}, opt, { headers, cache: 'no-store' }));
 }
-function httpErr(st) { return new Error(st === 401 ? 'Token ungültig oder abgelaufen' : st === 403 ? 'Token hat keine Berechtigung' : st === 404 ? 'Repo nicht gefunden oder Token ohne Zugriff' : 'GitHub-Fehler ' + st); }
-async function getJson(path, etag) {
-  const r = await gh('/contents/' + path, { headers: etag ? { 'If-None-Match': etag } : {} });
+function httpErr(st) { return new Error(st === 401 ? 'Der Zugangsschlüssel stimmt nicht (vielleicht abgelaufen).' : st === 403 ? 'Der Zugangsschlüssel darf das Daten-Repo nicht ändern.' : st === 404 ? 'Daten nicht gefunden – Repo prüfen oder Schlüssel ohne Zugriff.' : 'GitHub antwortet nicht richtig (' + st + ').'); }
+async function getJson(path, etag, raw) { // raw: woche.json direkt (auch über 1 MB); haushalt.json mit sha zum Zurückschreiben
+  const hd = raw ? { Accept: 'application/vnd.github.raw+json' } : {}; if (etag) hd['If-None-Match'] = etag;
+  const r = await gh('/contents/' + path, { headers: hd });
   if (r.status === 304) return { notModified: true };
   if (r.status === 404) return { missing: true };
   if (!r.ok) throw httpErr(r.status);
-  const j = await r.json();
-  return { data: JSON.parse(b64dec(j.content)), sha: j.sha, etag: r.headers.get('ETag') };
+  const j = raw ? null : await r.json(); let data;
+  try { data = JSON.parse(raw ? await r.text() : b64dec(j.content)); } catch (e) { throw new Error(path + ' ist beschädigt – Claude soll die Datei prüfen.'); }
+  return { data, sha: j && j.sha, etag: r.headers.get('ETag') };
 }
 function setSync(s, msg) { S.sync = s; S.syncMsg = msg || ''; const el = $('#sync'); if (el) el.innerHTML = syncHtml(); }
 async function syncNow() {
@@ -676,21 +718,21 @@ async function syncNow() {
     if (!S.repoOk) { const r = await gh(''); if (!r.ok) throw httpErr(r.status); S.repoOk = true; }
     // 1. Wochenmenü (schreibt Claude) – ein Fehler hier stoppt das Speichern nicht
     try {
-      const w = await getJson('woche.json', S.woche ? wocheEtag : null);
+      const w = await getJson('woche.json', S.woche ? wocheEtag : null, true);
       if (w.data) {
         S.woche = normWoche(w.data); S.wocheMissing = false; wocheEtag = w.etag; ls.set('woche', S.woche); ls.set('wocheEtag', wocheEtag); S.dirtyRender = true;
       } else if (w.missing) { S.wocheMissing = true; S.dirtyRender = true; }
-    } catch (e) { wocheErr = 'Wochenmenü: ' + (e.message || 'Fehler'); }
+    } catch (e) { wocheErr = e instanceof TypeError ? 'Keine Verbindung' : 'Wochenmenü: ' + (e.message || 'Fehler'); }
     // 2. Haushalt: neusten Stand holen, eigene Änderungen darauf anwenden, mit sha zurückschreiben
     let done = false;
     for (let tries = 0; tries < 5 && !done; tries++) {
       const r = await getJson('haushalt.json', S.pending.length ? null : hhEtag);
       let missing = false;
-      if (r.data) { S.remote = { data: r.data, sha: r.sha }; hhEtag = r.etag; S.dirtyRender = true; }
+      if (r.data) { S.remote = { data: normHaus(r.data), sha: r.sha }; hhEtag = r.etag; S.dirtyRender = true; }
       else if (r.missing) { missing = true; S.remote = { data: (S.remote && S.remote.data) || EMPTY(), sha: null }; } // nichts leeren: lokalen Stand behalten und neu anlegen
       if (!S.pending.length && !missing) { done = true; break; }
-      const sent = S.pending.slice();
-      const next = clone(S.remote.data); for (const op of sent) applyOp(next, op);
+      const sent = S.pending.slice(); inflight = new Set(sent.map((o) => o.id)); for (const o of sent) o.tx = 1; savePending(); // tx: schon einmal gesendet – Rückgängig nur noch über Gegen-Änderung
+      const next = clone(S.remote.data); const lost = sent.filter((op) => applyOp(next, op) === false);
       const body = { message: 'App: ' + sent.length + ' Änderung(en)', content: b64enc(JSON.stringify(next)) };
       if (S.remote.sha) body.sha = S.remote.sha;
       const p = await gh('/contents/haushalt.json', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -699,25 +741,39 @@ async function syncNow() {
       const pj = await p.json();
       S.remote = { data: next, sha: pj.content.sha }; hhEtag = null;
       const sentIds = new Set(sent.map((o) => o.id));
-      S.pending = S.pending.filter((o) => !sentIds.has(o.id)); S.dirtyRender = true;
+      S.pending = S.pending.filter((o) => !sentIds.has(o.id)); S.dirtyRender = true; savePending();
       if (!S.pending.length) done = true;
+      if (lost.length) toast(lostMsg(lost));
     }
-    ls.set('remote', S.remote); ls.set('pending', S.pending);
+    ls.set('remote', S.remote); savePending();
     if (!done) { setSync('err', 'Gleichzeitige Änderungen – neuer Versuch'); scheduleSync(4000); }
     else if (wocheErr) setSync('err', wocheErr);
     else setSync('ok');
   } catch (e) {
-    setSync('err', e.message || 'Fehler');
+    setSync('err', e instanceof TypeError ? 'Keine Verbindung zu GitHub – Änderungen bleiben gespeichert und gehen später raus.' : e.message || 'Fehler'); S.dirtyRender = true;
     if (S.pending.length) scheduleSync(20000);
   } finally {
-    syncing = false;
+    syncing = false; inflight = new Set();
     if (S.dirtyRender) { S.dirtyRender = false; render(); }
+    if (lieferRedraw && $('#layer [data-l]')) lieferRedraw(); else lieferRedraw = null;
   }
 }
+let lieferRedraw = null;
+function lostMsg(lost) { // was wegen des anderen Handys nicht ging – ehrlich sagen
+  lost = lost.filter((o) => o.t !== 'ek.del' && o.t !== 'ek.put'); const t = lost[0]; if (!t) return 'Das andere Handy war schneller – nichts doppelt';
+  if (t.t === 'vr.kauf') return (lost.length > 1 ? lost.length + ' Sachen' : t.name) + (t.migros ? ': auf dem anderen Handy als «nicht gekommen» markiert – bleibt auf der Liste' : ' – schon vom anderen Handy gebucht, nichts doppelt');
+  if (t.t === 'swap') return 'Verschieben ging nicht – der Tag wurde auf dem anderen Handy geändert';
+  if (t.t === 'kochen') return 'Schon als gekocht markiert (anderes Handy)';
+  if (t.t === 'ungekocht') return 'Nicht zurückgenommen – das andere Handy hat das Kochen eingetragen';
+  if (t.t === 'kal' || t.t === 'kals') return 'Rückgängig ging nicht – der Tag wurde inzwischen auf dem anderen Handy geändert';
+  if (t.t === 'ek.add') return 'Steht schon auf der Liste (anderes Handy)';
+  return 'Das andere Handy war schneller – nichts doppelt';
+}
 function syncHtml() {
-  const m = { ok: ['ok', 'synchron'], busy: ['busy', 'sync…'], err: ['err', 'Fehler'], off: ['', 'offline'], demo: ['', 'Demo'] }[S.sync] || ['', ''];
-  const p = S.pending.length && S.sync !== 'demo' ? ' · ' + S.pending.length + ' offen' : '';
-  return '<span class="dot ' + m[0] + '"></span>' + m[1] + p;
+  // im Normalfall nur ein grüner Punkt – Text nur, wenn etwas nicht stimmt
+  const n = S.pending.length;
+  const m = { ok: ['ok', n ? 'speichert…' : ''], busy: ['busy', n ? 'speichert…' : ''], err: ['err', 'Fehler'], off: ['', 'offline' + (n ? ' · ' + n + ' offen' : '')], demo: ['', 'Beispiel'] }[S.sync] || ['', ''];
+  return '<span class="dot ' + m[0] + '"></span>' + m[1];
 }
 
 // ---------- Rendering ----------
@@ -728,6 +784,7 @@ function shell() {
   document.body.innerHTML =
     '<header class="top"><div class="hin"><h1 id="title"></h1><button class="sync" id="sync" data-act="settings" aria-label="Status, Einstellungen öffnen"></button>' +
     '<button class="iconbtn" data-act="settings" aria-label="Einstellungen">' + ICON.gear + '</button></div></header>' +
+    '<div class="band" id="band" hidden>Beispieldaten – nichts wird geteilt · <button class="linkbtn" data-act="settings">Verbinden</button></div>' +
     '<main id="main"><div class="wrap" id="view"></div></main>' +
     '<nav class="tabs" aria-label="Bereiche">' + TABS.map((t) => '<button data-tab="' + t + '">' + ICON[t] + '<span>' + TITLES[t] + '</span><b class="badge" id="badge-' + t + '" hidden></b></button>').join('') + '</nav>' +
     '<div id="layer"></div>';
@@ -735,13 +792,23 @@ function shell() {
 function typing() { const a = document.activeElement; return a && a.closest && a.closest('#view') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.id !== 'addInput')); }
 function render() {
   if (typing() || drag) { S.dirtyRender = true; return; }
-  $('#title').textContent = S.tab === 'heute' && S.day && S.day !== today() ? 'Menü' : TITLES[S.tab];
-  $('#sync').innerHTML = syncHtml();
+  try { renderInner(); } catch (err) {
+    $('#view').innerHTML = '<p class="empty">Hier stimmt etwas mit den Daten nicht (' + esc(err.message) + '). Claude soll woche.json und haushalt.json prüfen. Die Einkaufsliste funktioniert weiter.</p>';
+  }
+}
+function renderInner() {
+  $('#title').textContent = TITLES[S.tab];
+  $('#sync').innerHTML = syncHtml(); $('#sync').setAttribute('aria-label', 'Status: ' + ({ ok: 'synchron', busy: 'speichert', err: 'Fehler', off: 'offline', demo: 'Beispieldaten' }[S.sync] || '') + ' – Einstellungen');
+  const band = $('#band'); band.hidden = !demo() || !ls.get('demoOk', false);
+  document.body.classList.toggle('welcome', demo() && !ls.get('demoOk', false));
+  if (demo() && !ls.get('demoOk', false)) { $('#title').textContent = 'Wochenmenü'; $('#view').innerHTML = welcomeHtml(); return; }
+  if (!demo() && !S.remote && S.tab !== 'heute' && S.tab !== 'woche') { $('#view').innerHTML = loadCard(); return; }
   document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   const h = H();
   const badge = $('#badge-einkauf'); badge.hidden = !h.einkauf.length; badge.textContent = h.einkauf.length;
   if (!S.woche && (S.tab === 'heute' || S.tab === 'woche')) {
-    $('#view').innerHTML = '<p class="empty">' + (S.wocheMissing ? 'Noch kein Wochenmenü. Claude legt es bei der nächsten Planung an.' : S.sync === 'err' ? 'Wochenmenü konnte nicht geladen werden. ' + esc(S.syncMsg) : 'Wochenmenü wird geladen…') + '</p>'; return;
+    $('#view').innerHTML = S.wocheMissing ? '<p class="empty">Noch kein Wochenmenü. Claude legt es bei der nächsten Planung an.</p>'
+      : loadCard(); return;
   }
   if (S.tab === 'heute') renderHeute(h);
   else if (S.tab === 'woche') renderWoche(h);
@@ -766,20 +833,21 @@ function einkaufHtml(h) {
   let html = '';
   const items = h.einkauf.slice().sort((a, b) => KAT_ORDER.indexOf(a.kat || 'Sonstiges') - KAT_ORDER.indexOf(b.kat || 'Sonstiges'));
   const nm = items.filter((x) => x.migros).length;
-  if (nm) html += '<button class="btn dark" data-act="lieferung">' + ICON.check + ' Lieferung auspacken (' + nm + ')</button>';
-  if (!items.length) return '<p class="empty">Die Liste ist leer.</p>';
+  const wake = '<p class="muted wake" id="wakeNote"' + (wakeLock ? '' : ' hidden') + '>☀ Bildschirm bleibt an, solange die Liste offen ist</p>';
+  if (nm) html += '<button class="btn soft" data-act="lieferung">' + ICON.check + ' Lieferung auspacken (' + nm + ')</button>';
+  if (!items.length) return '<p class="empty">Alles eingekauft. Oben eintippen, was fehlt.</p>' + wake;
   let cur = null, open = false;
   for (const it of items) {
     const k = it.kat || 'Sonstiges';
     if (k !== cur) { if (open) html += '</div>'; html += '<div class="grp">' + esc(k) + '</div><div class="list">'; cur = k; open = true; }
     const on = buying.has(it.id); const id = esc(it.id);
     html += '<div class="r' + (on ? ' buying' : '') + '"><button class="chk" data-act="kaufen" data-id="' + id + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (on ? ' – nochmals tippen zum Zurücknehmen' : ' gekauft') + '"><i class="' + (on ? 'on' : '') + '"></i></button>' +
-      '<button class="nm" data-act="kaufen" data-id="' + id + '" tabindex="-1"><b>' + esc(it.name) + '</b>' + (on ? '<span>gekauft – nochmals tippen zum Zurücknehmen</span>' : it.migros ? '<span class="mig">Migros-Korb</span>' : '') + '</button>' +
+      '<button class="nm" data-act="kaufen" data-id="' + id + '" tabindex="-1"><b>' + esc(it.name) + '</b>' + (on ? '<span>im Wagen – nochmals tippen zum Zurücknehmen</span>' : it.migros ? '<span class="mig">Migros-Korb</span>' : '') + '</button>' +
       '<button class="q" data-act="edit" data-kind="ek" data-id="' + id + '" aria-label="' + esc(it.name) + ' bearbeiten">' + (it.menge != null ? esc(fmtQty(it.menge, it.einheit)) : 'Menge') + '</button>' +
       '<button class="x" data-act="ekdel" data-id="' + id + '" aria-label="' + esc(it.name) + ' löschen">' + ICON.x + '</button></div>';
   }
   if (open) html += '</div>';
-  return html + '<p class="muted">Selbst gekauft: Kreis antippen, dann ist es im Vorrat.</p><p class="muted wake" id="wakeNote"' + (wakeLock ? '' : ' hidden') + '>☀ Bildschirm bleibt an, solange die Liste offen ist</p>';
+  return html + '<p class="muted">Gekauft? Antippen – nach 3 Sekunden ist es im Vorrat.</p>' + wake;
 }
 function vorratHtml(h, q) {
   let html = ''; const k = norm(q);
@@ -798,19 +866,19 @@ function vorratHtml(h, q) {
       let ctl;
       if (leer) ctl = onList(h, v.name) ? '<span class="st liste stbtn">auf Liste</span>' : '<button class="st fehlt stbtn stb" data-act="vrlist" data-id="' + id + '" aria-label="' + n + ' ist leer, auf die Einkaufsliste">leer · Liste +</button>';
       else if (v.menge != null) ctl = '<div class="stepper"><button data-act="step" data-id="' + id + '" data-d="-1" aria-label="' + n + ' weniger">−</button><span>' + esc(fmtQty(v.menge, v.einheit)) + '</span><button data-act="step" data-id="' + id + '" data-d="1" aria-label="' + n + ' mehr">+</button></div>';
-      else ctl = '<button class="st ' + (v.status === 'wenig' ? 'wenig' : 'da') + ' stbtn stb" data-act="cycle" data-id="' + id + '" aria-label="' + n + ': ' + (v.status === 'wenig' ? 'wenig' : 'da') + ', antippen zum Ändern">' + (v.status === 'wenig' ? 'wenig ▾' : 'da ▾') + '</button>';
+      else ctl = '<button class="st ' + (v.status === 'wenig' ? 'wenig' : 'da') + ' stbtn stb" data-act="cycle" data-id="' + id + '" aria-label="' + n + ': ' + (v.status === 'wenig' ? 'wenig, antippen = leer' : 'da, antippen = wenig') + '">' + (v.status === 'wenig' ? 'wenig' : 'da') + '</button>';
       return '<div class="r' + (leer ? ' leer' : '') + '"><button class="nm pl" data-act="edit" data-kind="vr" data-id="' + id + '" aria-label="' + n + ' bearbeiten"><b>' + n + '</b></button>' + ctl + '</div>';
     }).join('') + '</div>';
   }
   if (k && !shown) html += '<p class="empty">«' + esc(q) + '» ist nicht im Vorrat. Mit OK hinzufügen.</p>';
-  if (k && shown) html += '<p class="muted center">Antippen zum Ändern. OK öffnet den ersten Treffer.</p>';
-  else if (!h.vorrat.length) html += '<p class="empty">Noch nichts im Vorrat.</p>';
+  if (k && shown) { const ex = matchVorrat(h, synonym(q) || q); html += '<p class="muted center">Antippen zum Ändern. OK ' + (ex ? 'öffnet «' + esc(ex.name) + '»' : 'legt «' + esc(q.trim()) + '» neu an') + '.</p>'; }
+  else if (!h.vorrat.length) html += '<p class="empty">Noch nichts im Vorrat. Oben eintippen oder im Einkauf abhaken.</p>';
   return html;
 }
 function suggestions(q, h, kind) {
   const k = norm(q); const inList = new Set((kind === 'einkauf' ? h.einkauf : h.vorrat).map((x) => norm(x.name)));
   const pool = new Map();
-  for (const key in h.lernen) if (h.lernen[key].n) pool.set(key, { n: h.lernen[key].n, c: h.lernen[key].c || 0 });
+  for (const key in h.lernen) { const n = h.lernen[key] && h.lernen[key].n; if (n && !/[+:\d]| und | oder /.test(n)) pool.set(key, { n, c: h.lernen[key].c || 0 }); } // Rezeptzeilen wie «Rüebli + 1 Zwiebel» nicht vorschlagen
   for (const c of KATALOG) { const key = norm(c.n); if (!pool.has(key)) pool.set(key, { n: c.n, c: 0 }); }
   const out = [];
   const syn = k ? Object.keys(SYN).filter((s) => norm(s).startsWith(k) && k.length >= 3).map((s) => norm(SYN[s])) : [];
@@ -827,13 +895,11 @@ function renderSugg() {
   const inp = $('#addInput'); const box = $('#sugg'); if (!inp || !box) return;
   const h = H(); let list = suggestions(inp.value, h, inp.dataset.kind);
   if (inp.dataset.kind === 'vorrat' && inp.value.trim() && h.vorrat.some((v) => norm(v.name).includes(norm(inp.value)))) list = [];
-  box.innerHTML = (!inp.value.trim() && list.length ? '<span class="muted full">Oft gebraucht – antippen zum Hinzufügen</span>' : '') +
-    list.map((s) => '<button data-act="addsugg" data-n="' + esc(s.n) + '">' + esc(s.n) + '</button>').join('');
+  box.innerHTML = list.map((s) => '<button data-act="addsugg" data-n="' + esc(s.n) + '">' + esc(s.n) + '</button>').join('');
 }
 function addFromInput(name, keepFocus) {
   const inp = $('#addInput'); if (!inp) return; const kind = inp.dataset.kind;
   let typed = (name || inp.value).trim(); if (!typed) { inp.focus({ preventScroll: true }); return; }
-  const raw = typed;
   if (!name) typed = synonym(typed) || typed;
   typed = typed.slice(0, 60);
   inp.value = '';
@@ -842,7 +908,7 @@ function addFromInput(name, keepFocus) {
     if (findByName(h.einkauf, typed)) toast(typed + ' steht schon auf der Liste');
     else { addEinkauf(typed); toast(typed + ' auf der Liste'); }
   } else {
-    const ex = matchVorrat(h, typed) || (!name ? h.vorrat.filter((v) => norm(v.name).includes(norm(raw)))[0] : null);
+    const ex = matchVorrat(h, typed); // nur genau derselbe Artikel – «Zwiebeln» öffnet nie «Frühlingszwiebeln»
     if (ex) { render(); openEdit('vr', ex.id); return; } // vorhanden: zum Ändern öffnen statt Status still zu überschreiben
     commit([{ t: 'vr.add', item: { id: uid(), name: typed, ort: ortFor(h, typed), menge: null, einheit: '', status: 'da', seit: today() } }], typed + ' im Vorrat');
   }
@@ -858,11 +924,13 @@ function setLayerHandler(fn) {
   if (!history.state || !history.state.layer) try { history.pushState({ layer: 1 }, ''); } catch (err) { /* ok */ }
 }
 function closeLayer(fromPop) { if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
+  if (cookKey) { document.removeEventListener('keydown', cookKey); cookKey = null; } cookRedraw = null; lieferRedraw = null;
   sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
 let sheetReturn = null, sheetEnter = null, popIgnore = false;
-window.addEventListener('popstate', () => { if (popIgnore) { popIgnore = false; return; } if ($('#layer').innerHTML) { if (cookRedraw) { cookRedraw = null; unlockScreen(); } closeLayer(true); } });
+window.addEventListener('popstate', () => { if (popIgnore) { popIgnore = false; return; } if ($('#layer').innerHTML) { const wasCook = !!$('.cook'); closeLayer(true); if (wasCook && S.tab !== 'einkauf') unlockScreen(); } });
 function focusSheet() { sheetReturn = document.activeElement; const f = $('#layer .sheet h3, #layer .cook'); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
 function openEdit(kind, id) {
+  if (kind === 'ek' && buying.has(id)) { buying.delete(id); render(); } // Bearbeiten statt kaufen
   const h = H(); const it = (kind === 'ek' ? h.einkauf : h.vorrat).find((x) => x.id === id); if (!it) return;
   const st = { name: it.name, menge: it.menge, einheit: it.einheit || 'Stk', ort: it.ort || 'Vorratsschrank', status: it.status || 'da' };
   const units = UNITS.includes(st.einheit) ? UNITS : UNITS.concat([st.einheit]);
@@ -890,7 +958,9 @@ function openEdit(kind, id) {
     if (!Object.keys(patch).length) { if (msg !== 'Gespeichert') toast(msg); return; }
     if ('menge' in patch && !('einheit' in patch)) patch.einheit = full.einheit;
     const out = [{ t: kind === 'ek' ? 'ek.set' : 'vr.set', itemId: id, patch }];
+    if (kind === 'ek' && patch.name) patch.kat = katFor(H(), name);
     if (kind === 'vr' && st.ort !== it.ort) out.push({ t: 'ort', name, ort: st.ort });
+    if (!(kind === 'ek' ? H().einkauf : H().vorrat).some((x) => x.id === id)) { toast(it.name + ' wurde inzwischen auf dem anderen Handy gelöscht'); return; }
     commit(out, msg);
   };
   draw(); focusSheet();
@@ -922,28 +992,43 @@ function openEdit(kind, id) {
 function openSettings() {
   const c = S.cfg;
   $('#layer').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT">' +
-    '<div class="shead"><h3 id="shT">Verbindung zu GitHub</h3><button class="iconbtn" data-s="cancel" aria-label="Schliessen">' + ICON.x + '</button></div>' +
-    '<p class="muted">Einmal pro Handy. Ohne Token läuft die App als Demo nur auf diesem Gerät.</p>' +
-    (S.syncMsg ? '<p class="errmsg">' + esc(S.syncMsg) + '</p>' : '') +
+    '<div class="shead"><h3 id="shT">Verbindung</h3><button class="iconbtn" data-s="cancel" aria-label="Schliessen">' + ICON.x + '</button></div>' +
+    (demo() ? '<p class="muted">Mit dem Zugangsschlüssel teilt die App Menü, Liste und Vorrat mit der Familie. Die Beispieldaten verschwinden dann.</p>' : '<p class="muted">Einmal pro Handy. Der Schlüssel bleibt nur auf diesem Handy.</p>') +
+    (S.syncMsg && S.sync === 'err' ? '<p class="errmsg" id="cfErr">' + esc(S.syncMsg) + '</p>' : '<p class="errmsg" id="cfErr" hidden></p>') +
+    '<div><label for="cfToken">Zugangsschlüssel (GitHub-Token)</label><input class="txt" id="cfToken" type="password" value="' + esc(c.token) + '" placeholder="github_pat_…" autocapitalize="off" autocomplete="off"></div>' +
+    '<button class="linkbtn left" data-s="adv">Erweitert: Benutzer und Repo</button><div id="cfAdv" hidden>' +
     '<div><label for="cfOwner">GitHub-Benutzer</label><input class="txt" id="cfOwner" value="' + esc(c.owner) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></div>' +
-    '<div><label for="cfRepo">Daten-Repo</label><input class="txt" id="cfRepo" value="' + esc(c.repo) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></div>' +
-    '<div><label for="cfToken">Token</label><input class="txt" id="cfToken" type="password" value="' + esc(c.token) + '" placeholder="github_pat_…" autocapitalize="off" autocomplete="off"></div>' +
-    (S.pending.length && !demo() ? '<p class="muted">' + S.pending.length + ' Änderungen warten aufs Speichern. Bei neuem Token bleiben sie erhalten, bei anderem Repo werden sie verworfen.</p>' : '') +
-    '<button class="btn primary" data-s="save">Speichern und verbinden</button>' + (!demo() ? '<button class="btn line" data-s="sync">Jetzt synchronisieren</button>' : '') + '</div></div>';
-  focusSheet();
+    '<div><label for="cfRepo">Daten-Repo</label><input class="txt" id="cfRepo" value="' + esc(c.repo) + '" autocapitalize="off" autocorrect="off" spellcheck="false"></div></div>' +
+    (S.pending.length && !demo() ? '<p class="muted">' + S.pending.length + ' Änderungen warten aufs Speichern – sie bleiben erhalten.</p>' : '') +
+    '<button class="btn primary" data-s="save">Speichern und verbinden</button>' + (!demo() ? '<button class="btn line" data-s="sync">Jetzt abgleichen</button>' : '') + '</div></div>';
+  focusSheet(); sheetEnter = () => $('[data-s="save"]').click();
   setLayerHandler((e) => {
     const b = e.target.closest('[data-s]');
     if (!b) { if (e.target.classList.contains('scrim')) closeLayer(); return; }
     if (b.dataset.s === 'cancel') return closeLayer();
+    if (b.dataset.s === 'adv') { $('#cfAdv').hidden = !$('#cfAdv').hidden; return; }
     if (b.dataset.s === 'sync') { closeLayer(); syncNow(); return; }
-    const nc = { owner: $('#cfOwner').value.trim(), repo: $('#cfRepo').value.trim(), token: $('#cfToken').value.trim() };
-    const wasDemo = demo(); const sameRepo = nc.owner === c.owner && nc.repo === c.repo;
-    S.cfg = nc; ls.set('cfg', nc); closeLayer(); S.repoOk = false;
-    if (!nc.token) { loadDemo(); render(); setSync('demo'); return; }
-    if (wasDemo || !sameRepo) { S.remote = null; S.woche = null; S.wocheMissing = false; wocheEtag = null; hhEtag = null; ls.set('remote', null); ls.set('woche', null); S.pending = []; ls.set('pending', []); }
-    // eigene, noch nicht gespeicherte Änderungen bleiben erhalten
-    render(); syncNow();
+    const nc = { owner: $('#cfOwner').value.trim() || c.owner, repo: $('#cfRepo').value.trim() || c.repo, token: $('#cfToken').value.trim() };
+    if (!nc.token) { const er = $('#cfErr'); er.hidden = false; er.textContent = 'Ohne Zugangsschlüssel kann die App nichts mit der Familie teilen.'; $('#cfToken').focus(); return; }
+    closeLayer(); connect(nc);
   });
+}
+function connect(nc) {
+  const c = S.cfg; const wasDemo = demo();
+  const sameRepo = nc.owner.toLowerCase() === c.owner.toLowerCase() && nc.repo.toLowerCase() === c.repo.toLowerCase();
+  S.cfg = nc; ls.set('cfg', nc); S.repoOk = false;
+  if (wasDemo || !sameRepo) { S.remote = null; S.woche = null; S.wocheMissing = false; wocheEtag = null; hhEtag = null; ls.set('remote', null); ls.set('woche', null); S.pending = []; savePending(); }
+  // sonst: eigene, noch nicht gespeicherte Änderungen bleiben erhalten
+  S.sync = 'busy'; render(); syncNow();
+}
+function loadCard() {
+  return S.sync === 'err' ? '<div class="card"><b>Verbindung klappt nicht</b><p class="muted">' + esc(S.syncMsg) + '</p><button class="btn primary" data-act="settings">Verbindung prüfen</button></div>'
+    : '<p class="empty">Wird geladen…</p>';
+}
+function welcomeHtml() {
+  return '<div class="card welcome"><div class="dish-title">Willkommen</div><p>Diese App teilt Wochenmenü, Einkaufsliste und Vorrat in der Familie.</p>' +
+    '<label for="wkKey">Zugangsschlüssel (GitHub-Token)</label><input class="txt" id="wkKey" type="password" placeholder="github_pat_…" autocapitalize="off" autocomplete="off">' +
+    '<button class="btn primary" data-act="welcome">Verbinden</button><button class="linkbtn" data-act="demo">Nur mit Beispieldaten ansehen</button></div>';
 }
 
 // ---------- Toast ----------
@@ -952,12 +1037,12 @@ function toast(msg, undo) {
   let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
   el.innerHTML = '<span>' + esc(msg) + '</span>' + (undo ? '<button id="undoBtn">Rückgängig</button>' : '');
   el.hidden = false;
-  if (undo) $('#undoBtn').onclick = () => { el.hidden = true; document.body.classList.remove('has-toast'); lastAct = Date.now(); undo(); };
+  if (undo) $('#undoBtn').onclick = () => { delBatch.items = []; el.hidden = true; document.body.classList.remove('has-toast'); lastAct = Date.now(); undo(); };
   document.body.classList.add('has-toast'); clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.hidden = true; document.body.classList.remove('has-toast'); }, undo ? 6000 : 2000);
 }
 
 // ---------- Ereignisse ----------
-const notizTimers = {};
+const notizTimers = {}; const delBatch = { items: [], at: 0 };
 function saveText(t) {
   if (t.id === 'notiz') { const h = H(); if (((h.eintraege[t.dataset.key] || {}).notiz || '') !== t.value) commit([{ t: 'eintrag', key: t.dataset.key, patch: { notiz: t.value } }]); }
   if (t.id === 'wunsch') { if ((H().wunsch || '') !== t.value) commit([{ t: 'wunsch', text: t.value }]); }
@@ -971,10 +1056,12 @@ function onClick(e) {
   if (b.closest('#view') && (now - lastScroll < 350 || now - lastSwipe < 400)) return; // Tipp war Teil einer Scroll-/Wischbewegung
   const key = b.dataset.act + '|' + (b.dataset.id || b.dataset.i || '') + '|' + (b.dataset.f || '') + (b.dataset.v || '') + (b.dataset.d || '');
   const shifts = /^(ekdel|kaufen)$/.test(lastKey.split('|')[0]); // nach Löschen/Kaufen rutschen Zeilen nach: dann gemeinsame Sperre
-  if (now - lastClose < 350 || now - lastAct < (key === lastKey || shifts ? 350 : 150)) return; // Doppeltipp
+  if (now - lastClose < 350 || now - lastAct < (shifts ? 500 : key === lastKey ? 350 : 150)) return; // Doppeltipp
   lastAct = now; lastKey = key;
   const a = b.dataset.act; const h = H();
   if (a === 'settings') return openSettings();
+  if (a === 'welcome') { const k = $('#wkKey').value.trim(); if (!k) { $('#wkKey').focus(); return; } $('#wkKey').blur(); return connect(Object.assign({}, S.cfg, { token: k })); }
+  if (a === 'demo') { if (document.activeElement) document.activeElement.blur(); ls.set('demoOk', true); setSync('demo'); render(); return; }
   if (a === 'goday') { S.day = b.dataset.d; S.dayAuto = false; render(); return; }
   if (a === 'day') { lastAct = now - 280; S.day = addDays(S.day || today(), +b.dataset.d); S.dayAuto = false; render(); return; }
   if (a === 'today') { S.day = today(); S.dayAuto = true; render(); return; }
@@ -983,22 +1070,22 @@ function onClick(e) {
   if (a === 'openday') return openDay(b.dataset.d);
   if (a === 'pickfav') return openPicker(b.dataset.d, 'fav');
   if (a === 'offen') return openMove(null, b.dataset.r);
-  if (a === 'view') { S.day = b.dataset.d; S.dayAuto = false; return goTab('heute', -1); }
   if (a === 'fav') { const on = !isFav(h, b.dataset.r); commit([{ t: 'fav', rid: b.dataset.r, on }], on ? 'Bei den Lieblingen' : 'Aus den Lieblingen entfernt'); return; }
   const date = S.day || today(); const dish = S.tab === 'heute' ? dishFor(h, date) : null;
   if (a === 'cook' && dish) return openCook(date, dish);
   if (a === 'gekocht' && dish) return gekocht(date, dish);
   if (a === 'fehlend' && dish) return fehlendAufListe(date, dish);
-  if (a === 'pers' && dish) { lastAct = now - 280; const n = Math.max(1, Math.min(20, persFor(h, date, dish) + +b.dataset.d)); commit([{ t: 'pers', date, n: n === (dish.portionen || 3) ? null : n }]); return; }
+  if (a === 'pers' && dish) { lastAct = now - 280; commit([{ t: 'pers', date, d: +b.dataset.d, basis: dish.portionen }]); return; }
   if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
-  if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || onList(h, z.name)) return; let m = z.menge ?? null; const v = matchVorrat(h, z.name);
-    if (v && v.status !== 'leer' && v.menge != null && m != null && sameDim(v.einheit, z.einheit)) m = niceRound(fromBase(toBase(m, z.einheit)[0] - toBase(v.menge, v.einheit)[0], z.einheit), z.einheit);
-    addEinkauf(z.name, m, z.einheit || ''); toast(z.name + ' auf der Liste'); return; }
+  if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || onList(h, z.name)) return; commit([bedarfOp(h, z, ekey(date, dish.id))], z.name + ' auf der Liste'); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
-  if (a === 'ekdel') { const it = h.einkauf.find((x) => x.id === b.dataset.id); if (it) commit([{ t: 'ek.del', itemId: it.id }], it.name + ' gelöscht', [{ t: 'ek.put', item: clone(it) }]); return; }
+  if (a === 'ekdel') { // mehrere × kurz nacheinander: ein Rückgängig holt alle zurück
+    const it = h.einkauf.find((x) => x.id === b.dataset.id); if (!it) return; buying.delete(it.id);
+    if (now - delBatch.at > 6000) delBatch.items = []; delBatch.items.push(clone(it)); delBatch.at = now; const all = delBatch.items.slice();
+    commit([{ t: 'ek.del', itemId: it.id }], all.length > 1 ? all.length + ' gelöscht' : it.name + ' gelöscht', all.map((x) => ({ t: 'ek.put', item: x })), true); return; }
   if (a === 'lieferung') return openLieferung();
   if (a === 'edit') return openEdit(b.dataset.kind, b.dataset.id);
-  if (a === 'addsugg') { lastAct = now - 200; return addFromInput(b.dataset.n); }
+  if (a === 'addsugg') { lastAct = now - 200; return addFromInput(b.dataset.n, document.activeElement && document.activeElement.id === 'addInput'); }
   if (a === 'addtyped') { lastAct = now - 200; return addFromInput(null, true); }
   if (a === 'vrlist') { const v = h.vorrat.find((x) => x.id === b.dataset.id); if (v && !onList(h, v.name)) { addEinkauf(v.name); toast(v.name + ' auf der Liste'); } return; }
   if (a === 'cycle') { const v = h.vorrat.find((x) => x.id === b.dataset.id); if (!v) return; const nx = v.status === 'wenig' ? 'leer' : 'wenig'; commit([{ t: 'vr.set', itemId: v.id, patch: { status: nx } }], v.name + ': ' + nx, [{ t: 'vr.set', itemId: v.id, patch: { status: v.status } }]); return; }
@@ -1019,6 +1106,7 @@ function onChange(e) { if (e.target.id === 'notiz' || e.target.id === 'wunsch') 
 function onFocusOut() { setTimeout(() => { if (S.dirtyRender && !typing()) { S.dirtyRender = false; render(); } }, 50); }
 function onKey(e) {
   if (e.target.id === 'addInput' && e.key === 'Enter') { e.preventDefault(); addFromInput(null, true); return; }
+  if (e.target.id === 'wkKey' && e.key === 'Enter') { e.preventDefault(); $('[data-act="welcome"]').click(); return; }
   if ($('#layer .sheet')) {
     if (e.key === 'Escape') { e.preventDefault(); closeLayer(); }
     else if (e.key === 'Enter' && e.target.tagName === 'INPUT' && sheetEnter) { e.preventDefault(); sheetEnter(); }
@@ -1028,7 +1116,7 @@ let sx = 0, sy = 0, st0 = 0;
 function onTS(e) {
   st0 = 0;
   if ($('#layer').innerHTML || e.touches.length !== 1 || drag) return;
-  if (e.target.closest('input, textarea, [data-handle], .strip, .stepper')) return;
+  if (e.target.closest('input, textarea, [data-handle], .strip, .stepper, #sugg')) return;
   sx = e.touches[0].clientX; sy = e.touches[0].clientY; st0 = Date.now();
 }
 function onTE(e) {
@@ -1045,7 +1133,8 @@ function goTab(t, dir) {
   if (t === 'einkauf') lockScreen(); else if (!$('.cook')) unlockScreen();
   const v = $('#view'); if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) { v.classList.remove('in-l', 'in-r'); void v.offsetWidth; v.classList.add(dir > 0 ? 'in-r' : 'in-l'); }
 }
-function onHide() { flushBuying(); flushText(); if (demo()) ls.set('demoState', H()); }
+let hiddenAt = Date.now();
+function onHide() { hiddenAt = Date.now(); flushBuying(true); flushText(); if (demo()) ls.set('demoState', H()); }
 
 // ---------- Start ----------
 const DEMO_VER = 3;
@@ -1076,10 +1165,20 @@ function boot() {
   if (demo()) loadDemo(); else S.woche = normWoche(ls.get('woche', null));
   render(); if (S.tab === 'einkauf') { lockScreen(); document.addEventListener('pointerdown', () => { if (S.tab === 'einkauf' && !wakeLock) lockScreen(); }, { once: true }); }
   syncNow();
-  setInterval(() => { if (document.visibilityState === 'visible' && !demo()) syncNow(); }, 30000);
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (S.dayAuto !== false && S.day && S.day !== today() && !$('#layer').innerHTML) { S.day = today(); render(); } // Mitternacht bei offener App
+    if (!demo()) syncNow();
+  }, 30000);
+  document.addEventListener('mousedown', (e) => { if (e.target.closest('#sugg button') && document.activeElement && document.activeElement.id === 'addInput') e.preventDefault(); }); // Tastatur offen lassen
   window.addEventListener('online', () => syncNow());
   window.addEventListener('pagehide', onHide);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHide(); else { if ($('.cook') || S.tab === 'einkauf') lockScreen(); if (S.dayAuto !== false && S.day && S.day !== today()) { S.day = today(); render(); } syncNow(); } });
-  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => {});
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') return onHide();
+    // länger als 1 h weg und nichts offen: neu laden, damit eine neue App-Version sicher ankommt
+    if (Date.now() - hiddenAt > 36e5 && !S.pending.length && !typing() && !($('#addInput') && $('#addInput').value) && !$('#layer').innerHTML && navigator.onLine) { location.reload(); return; }
+    if ($('.cook') || S.tab === 'einkauf') lockScreen(); if (S.dayAuto !== false && S.day && S.day !== today()) { S.day = today(); render(); } syncNow();
+  });
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.host)) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
 }
 boot();

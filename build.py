@@ -1,6 +1,7 @@
+# Baut index.html und sw.js aus src/ (head.js + app_body.js). Aufruf im Repo: python3 build.py
 import json, pathlib
 src = pathlib.Path('src'); dist = pathlib.Path('.')
-css = (src/'app.css').read_text(); js = (src/'catalog.js').read_text() + '\n' + (src/'demo.js').read_text() + '\n' + (src/'app.js').read_text()
+css = (src/'app.css').read_text(); js = (src/'catalog.js').read_text() + '\n' + (src/'demo.js').read_text() + '\n' + (src/'head.js').read_text() + '\n' + (src/'app_body.js').read_text()
 html = f'''<!DOCTYPE html>
 <html lang="de">
 <head>
@@ -33,15 +34,17 @@ html = f'''<!DOCTYPE html>
   "background_color": "#FAFAF7", "theme_color": "#2F6B4F", "lang": "de",
   "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}]
 }, ensure_ascii=False, indent=1))
-(dist/'sw.js').write_text('''// Offline: App-Hülle zwischenspeichern, Daten kommen immer frisch von GitHub.
-const C = 'wm-v2';
+(dist/'sw.js').write_text('''// Offline: App-Hülle zwischenspeichern. Immer zuerst beim Server nachfragen; nach 3 s ohne Antwort den gespeicherten Stand zeigen.
+const C = 'wm-v4';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-180.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(C).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(fetch(e.request).then((r) => { if (r.ok) { const cp = r.clone(); caches.open(C).then((c) => c.put(e.request, cp)); } return r; }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
+  const net = fetch(e.request, { cache: 'no-cache' }).then((r) => { if (r.ok) { const cp = r.clone(); caches.open(C).then((c) => c.put(e.request, cp)); } return r; });
+  const slow = new Promise((ok) => setTimeout(ok, 3000));
+  e.respondWith(Promise.race([net.catch(() => null), slow]).then((r) => r || caches.match(e.request).then((c) => c || net)).catch(() => caches.match('index.html')));
 });
 ''')
 print(len(html))
