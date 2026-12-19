@@ -284,6 +284,38 @@ body.has-toast main { padding-bottom: calc(170px + env(safe-area-inset-bottom, 0
 .seg button { min-width: 44px; }
 .strip button[aria-current="date"] i.miss { background: #F0B868; }
 .cook .bar .info { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* v4: Kalender, Rezeptwahl, Portionen */
+.linkbtn { color: var(--acc-text); font-weight: 600; text-decoration: underline; min-height: 32px; padding: 0 2px; }
+.wknav { display: flex; align-items: center; gap: 8px; }
+.wknav .lbl { flex: 1; text-align: center; }
+.wknav .lbl b { display: block; font-size: 19px; }
+.wknav .lbl span { font-size: 13px; color: var(--muted); }
+.wknav .iconbtn { color: var(--ink); background: var(--soft); }
+.ctop { display: flex; align-items: center; justify-content: space-between; margin: -8px -8px -10px 0; }
+.iconbtn.fav { color: var(--bad); }
+.persrow { display: flex; align-items: center; justify-content: space-between; background: var(--soft); border-radius: 12px; padding: 4px 4px 4px 14px; }
+.persrow > span { font-weight: 600; font-size: 15px; }
+.persrow .stepper { padding: 0; }
+.persrow .stepper button { background: var(--card); }
+.persrow .stepper span { font-size: 18px; font-weight: 700; min-width: 44px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.grid2 .btn { height: 56px; font-size: 15px; }
+.btn.left { justify-content: flex-start; text-align: left; padding: 0 12px; }
+.days { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.dayb { min-height: 56px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); text-align: left; padding: 8px 12px; display: flex; flex-direction: column; }
+.dayb b { font-size: 15px; }
+.dayb span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wk .c.wish { border-style: dashed; border-color: var(--acc); }
+.wk .c.wish .t b { color: var(--acc-text); }
+.wk .c.out, .wk .c.own { background: var(--soft); }
+.cook .step-z { background: var(--acc-soft); border-radius: 14px; padding: 12px 14px; margin-bottom: 16px; font-size: 18px; }
+.cook .step-z div { border-bottom-color: rgba(127,127,127,.25); }
+.cook .step-z div:last-child { border-bottom: 0; padding-bottom: 0; }
+.strip button.td:not([aria-current="date"]) b { color: var(--acc-text); text-decoration: underline; text-underline-offset: 3px; }
+.wake { text-align: center; }
+.wk .c.tgt { border-color: var(--acc); border-width: 2px; background: var(--acc-soft); }
+.dish-title, .card .sub, .wk .c .t b, .dayb span, .sheet .muted b { overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -560,6 +592,13 @@ function fmtQty(m, e) {
 }
 
 const ICON = {
+  heart: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  heartOn: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>',
+  book: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></svg>',
+  pen: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  out: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 13v8M17 3c-2 2-2 6 0 8v10"/></svg>',
+  star: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>',
+  move: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h13M16 3l4 4-4 4M17 17H4M8 13l-4 4 4 4"/></svg>',
   heute: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/></svg>',
   woche: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   einkauf: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6"/><circle cx="10" cy="20.5" r="1"/><circle cx="18" cy="20.5" r="1"/></svg>',
@@ -582,7 +621,7 @@ const S = {
   remote: ls.get('remote', null),        // {data, sha} – letzter bekannter Stand von haushalt.json
   pending: ls.get('pending', []),        // eigene Änderungen, noch nicht gespeichert
   tab: Date.now() - ls.get('tabAt', 0) < 30 * 60e3 ? ls.get('tab', 'heute') : 'heute',
-  dayIdx: null,
+  day: null, wk: null,
   sync: 'ok', syncMsg: '',
   repoOk: false,
   dirtyRender: false
@@ -636,6 +675,7 @@ function applyDelta(it, d, e) {
 }
 function applyOp(h, op) {
   h.eintraege = h.eintraege || {}; h.einkauf = h.einkauf || []; h.vorrat = h.vorrat || []; h.lernen = h.lernen || {}; h.applied = h.applied || [];
+  if (op.t === 'swap' && !S.woche) return; // ohne Wochenplan nicht anwendbar – später nochmals
   if (op.id) { if (h.applied.includes(op.id)) return; h.applied.push(op.id); if (h.applied.length > 500) h.applied.splice(0, h.applied.length - 500); }
   const vr = (id) => h.vorrat.find((x) => x.id === id);
   switch (op.t) {
@@ -668,6 +708,13 @@ function applyOp(h, op) {
     }
     case 'vr.put': if (!h.vorrat.some((x) => x.id === op.item.id)) h.vorrat.push(clone(op.item)); break;
     case 'vr.del': h.vorrat = h.vorrat.filter((x) => x.id !== op.itemId); break;
+    case 'kal': h.kal = h.kal || {}; if (op.e == null) delete h.kal[op.date]; else h.kal[op.date] = clone(op.e); break;
+    case 'swap': { // nur tauschen, wenn beide Tage noch so sind wie beim Antippen
+      if (!S.woche) break; if (sig(entryFor(h, op.a)) !== op.ea || sig(entryFor(h, op.b)) !== op.eb) break;
+      h.kal = h.kal || {}; h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); break;
+    }
+    case 'pers': h.pers = h.pers || {}; if (op.n == null) delete h.pers[op.date]; else h.pers[op.date] = op.n; break;
+    case 'fav': h.fav = h.fav || {}; h.fav[op.rid] = !!op.on; break;
     case 'ort': { const k = norm(op.name); h.lernen[k] = Object.assign({ n: op.name, c: 0 }, h.lernen[k] || {}, { ort: op.ort }); break; }
     case 'kochen': { // nur wenn noch nicht gekocht – sonst zieht ein zweites Handy nicht nochmals ab
       const e = h.eintraege[op.key] || {}; if (e.gekocht) break;
@@ -704,20 +751,400 @@ function zStatus(h, z) {
   return s;
 }
 
-// ---------- Woche / Plan ----------
-function dates() { const w = S.woche; if (!w) return []; const out = []; for (let d = pd(w.von); iso(d) <= w.bis; d.setDate(d.getDate() + 1)) out.push(iso(d)); return out; }
-function planMap(h) {
-  const w = S.woche; const wp = w.plan || {};
-  if (h.plan && h.planVon === w.von) {
-    const a = Object.values(h.plan).filter(Boolean).sort().join('|'), b = Object.values(wp).filter(Boolean).sort().join('|');
-    if (a === b) return h.plan; // eigene Reihenfolge gilt nur, solange dieselben Gerichte geplant sind
-  }
-  return wp;
+// ---------- Kalender (Plan über das Datum) ----------
+// woche.json (Claude): rezepte, plan{datum:{r,reste}}, frei{datum:text}, offen[ids], mittag{datum:text}
+// haushalt.json (App): kal{datum:{t:'r'|'eigen'|'aus'|'wunsch'|'leer', r?, text?, reste?, moved?}}, pers{datum:n}, fav{rid:true}
+function normWoche(w) {
+  if (!w) return null;
+  if (w.version === 2 || w.rezepte) return Object.assign({ rezepte: {}, plan: {}, frei: {}, offen: [], mittag: {} }, w);
+  w.gerichte = w.gerichte || {};
+  const plan = {}; for (const [d, id] of Object.entries(w.plan || {})) if (id) plan[d] = { r: id, reste: (w.gerichte[id] || {}).reste || '' };
+  return { version: 2, rezepte: w.gerichte || {}, plan, frei: w.frei || {}, offen: [], mittag: w.mittag || {}, fruehstueck: w.fruehstueck };
 }
-function dishFor(h, date) { const id = planMap(h)[date]; return id && S.woche.gerichte[id] ? { id, ...S.woche.gerichte[id] } : null; }
-function ekey(id) { return S.woche.von + '|' + id; }
-function moved(id, date) { const wp = S.woche.plan || {}; return wp[date] !== id && Object.values(wp).includes(id); }
-function resteText(g, id, date) { return moved(id, date) ? 'verschoben' + (g.reste ? ' – Reste-Hinweis prüfen' : '') : g.reste; }
+function rez(id) { const r = S.woche && S.woche.rezepte[id]; return r ? Object.assign({ id }, r) : null; }
+function claudeEntry(date) {
+  const p = (S.woche.plan || {})[date]; if (p && rez(p.r)) return { t: 'r', r: p.r, reste: p.reste || '', claude: true };
+  const f = (S.woche.frei || {})[date]; if (f) return { t: 'aus', text: f, claude: true };
+  return null;
+}
+function entryFor(h, date) {
+  const k = h.kal && h.kal[date]; const c = claudeEntry(date);
+  if (k) {
+    const stale = k.hid !== undefined && (c ? (c.r || c.text) : null) !== k.hid; // Claude hat den Tag seither neu geplant
+    if (!stale && !(k.t === 'r' && !rez(k.r))) return k.t === 'leer' ? null : k;
+  }
+  return c;
+}
+function hidOf(date) { const c = claudeEntry(date); return c ? (c.r || c.text) : null; }
+function dishFor(h, date) { const e = entryFor(h, date); return e && e.t === 'r' ? rez(e.r) : null; }
+function ekey(date, rid) { return date + '|' + rid; }
+function persFor(h, date, r) { return (h.pers && h.pers[date]) || (r && r.portionen) || 3; }
+function niceRound(m, e) {
+  if (e === 'g' || e === 'ml') return m >= 100 ? Math.round(m / 10) * 10 : Math.max(5, Math.round(m / 5) * 5);
+  if (e === 'kg' || e === 'l') return Math.max(0.1, Math.round(m * 10) / 10);
+  if (e === 'dl') return Math.max(0.5, Math.round(m * 2) / 2);
+  if (e === 'EL' || e === 'TL') return Math.max(0.5, Math.round(m * 2) / 2);
+  return Math.max(1, Math.ceil(m - 0.15)); // Stück, Packungen, Gläser, Scheiben, Portionen: ganze Zahlen
+}
+function zutatenFor(h, date, r) {
+  const f = persFor(h, date, r) / (r.portionen || 3);
+  return (r.zutaten || []).map((z) => (z.menge == null || f === 1 ? z : Object.assign({}, z, { menge: niceRound(z.menge * f, z.einheit) })));
+}
+function addDays(date, n) { const d = pd(date); d.setDate(d.getDate() + n); return iso(d); }
+function weekStart(date) { const d = pd(date); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); }
+function defaultWeek() { const d = pd(today()).getDay(); return weekStart(d === 6 || d === 0 ? addDays(today(), 2) : today()); }
+function weekDates(start) { return [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i)); }
+function kwNum(date) { const d = pd(date); d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7)); const y1 = new Date(d.getFullYear(), 0, 4); return 1 + Math.round(((d - y1) / 864e5 - 3 + ((y1.getDay() + 6) % 7)) / 7); }
+function shortDate(date) { const d = pd(date); return WT[d.getDay()] + ' ' + d.getDate() + '.'; }
+function stats(h) { // pro Rezept: beste Bewertung, zuletzt gekocht
+  const s = {};
+  for (const [k, e] of Object.entries(h.eintraege || {})) {
+    const [d, rid] = k.split('|'); if (!rid) continue;
+    const x = s[rid] || (s[rid] = { sterne: 0, last: '' });
+    if (e.sterne) x.sterne = Math.max(x.sterne, e.sterne);
+    if (e.gekocht && d > x.last) x.last = d;
+  }
+  return s;
+}
+function isFav(h, rid, st) { if (h.fav && h.fav[rid] !== undefined) return h.fav[rid]; return ((st || stats(h))[rid] || {}).sterne === 3; }
+function placedAhead(h, rid) { for (let i = -3; i < 60; i++) { const e = entryFor(h, addDays(today(), i)); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
+function offenList(h) {
+  const ids = new Set(S.woche.offen || []);
+  for (const [d, p] of Object.entries(S.woche.plan || {})) if (d >= addDays(today(), -3) && p && p.r) ids.add(p.r);
+  return [...ids].filter((id) => rez(id) && !placedAhead(h, id) && !Object.keys(h.eintraege || {}).some((k) => k.endsWith('|' + id) && h.eintraege[k].gekocht));
+}
+function rawKal(h, date) { return h.kal && h.kal[date] ? clone(h.kal[date]) : null; }
+function plain(e) { if (!e) return { t: 'leer' }; const x = clone(e); delete x.claude; return x; }
+function setDay(date, e, msg) {
+  const h = H(); let ne = e;
+  if (ne) { ne = Object.assign({}, ne, { hid: hidOf(date) }); if (ne.t === 'leer' && ne.hid == null) ne = null; }
+  const before = entryFor(h, date);
+  const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedElsewhere(h, before.r, date) && !(h.eintraege[ekey(date, before.r)] || {}).gekocht;
+  commit([{ t: 'kal', date, e: ne }], msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date) }]);
+}
+function placedElsewhere(h, rid, notDate) { for (let i = -3; i < 60; i++) { const d = addDays(today(), i); if (d === notDate) continue; const e = entryFor(h, d); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
+function moveDay(from, to, silentSame) {
+  if (from === to) return;
+  const h = H(); const a = entryFor(h, from), b = entryFor(h, to);
+  const na = plain(a); if (na.t === 'r') na.moved = true; na.hid = hidOf(to);
+  const nb = b ? plain(b) : { t: 'leer' }; if (nb.t === 'r') nb.moved = true; nb.hid = hidOf(from);
+  if (nb.t === 'leer' && nb.hid == null) nb.t = '_del';
+  commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb }], 'Verschoben auf ' + shortDate(to) + (b ? ' (getauscht)' : ''),
+    [{ t: 'kal', date: to, e: rawKal(h, to) }, { t: 'kal', date: from, e: rawKal(h, from) }]);
+}
+function sig(e) { return e ? (e.t + ':' + (e.r || e.text || '')) : ''; }
+function entryTitle(e) {
+  if (!e) return 'frei';
+  if (e.t === 'r') { const r = rez(e.r); return r ? r.titel : 'Rezept fehlt'; }
+  if (e.t === 'wunsch') return 'Wunsch: ' + (e.text || '');
+  return e.text || (e.t === 'aus' ? 'Auswärts' : 'Eigenes Gericht');
+}
+function entryMeta(h, date, e) {
+  if (!e) return 'antippen zum Planen';
+  if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = h.pers && h.pers[date]; if (p) bits.push(p + ' Portionen'); return bits.filter(Boolean).join(' · '); }
+  if (e.t === 'wunsch') return 'Claude plant das bei der nächsten Planung';
+  if (e.t === 'eigen') return 'eigenes Gericht';
+  return e.t === 'aus' ? 'kein Kochen' : '';
+}
+function mittagFor(h, date) { const m = (S.woche.mittag || {})[date]; if (!m) return ''; const y = addDays(date, -1); return (h.kal && h.kal[y]) || (h.kal && h.kal[date] && h.kal[date].t !== 'r') ? '' : m; }
+function missing(h, date) {
+  const r = dishFor(h, date); if (!r || (h.eintraege[ekey(date, r.id)] || {}).gekocht || date < today()) return false;
+  return zutatenFor(h, date, r).some((z) => ['fehlt', 'wenig'].includes(zStatus(h, z)));
+}
+
+// ---------- Aktionen am Tag ----------
+function gekocht(date, r) {
+  const h = H(); const key = ekey(date, r.id); const was = h.eintraege[key] || {};
+  if (was.gekocht) { commit([{ t: 'ungekocht', key }], 'Nicht gekocht – Vorrat zurückgebucht', [{ t: 'kochen', key, am: was.am || today(), abzug: was.abzug || [] }]); return; }
+  const abzug = []; const work = clone(h);
+  for (const z of zutatenFor(h, date, r)) {
+    if (z.immer) continue;
+    const v = matchVorrat(work, z.name); if (!v || v.status === 'leer') continue;
+    if (z.ganz) { abzug.push({ itemId: v.id, leer: true }); v.status = 'leer'; v.menge = null; continue; }
+    if (v.menge != null && z.menge != null && sameDim(v.einheit, z.einheit)) {
+      const take = Math.min(toBase(v.menge, v.einheit)[0], toBase(z.menge, z.einheit)[0]);
+      const d = -r3(fromBase(take, v.einheit)); abzug.push({ itemId: v.id, d, e: v.einheit }); applyDelta(v, d, v.einheit);
+    }
+  }
+  const n = new Set(abzug.map((d) => d.itemId)).size;
+  commit([{ t: 'kochen', key, am: today(), abzug }], n ? 'Gekocht · ' + n + ' Zutaten vom Vorrat abgezogen' : 'Als gekocht markiert', [{ t: 'ungekocht', key }]);
+}
+function fehlendAufListe(date, r) {
+  const h = H(); const ops = [];
+  for (const z of zutatenFor(h, date, r)) {
+    const s = zStatus(h, z); if (s !== 'fehlt' && s !== 'wenig') continue;
+    let m = z.menge ?? null, e = z.einheit || '';
+    const v = matchVorrat(h, z.name);
+    if (s === 'wenig' && v && v.menge != null && m != null && sameDim(v.einheit, e)) m = niceRound(fromBase(toBase(m, e)[0] - toBase(v.menge, v.einheit)[0], e), e);
+    ops.push({ t: 'ek.add', item: { id: uid(), name: z.name, menge: m, einheit: m != null ? e : '', kat: katFor(h, z.name) } });
+  }
+  if (!ops.length) { toast('Alles da oder schon auf der Liste'); return; }
+  commit(ops, ops.length + ' Zutaten auf der Liste', ops.map((o) => ({ t: 'ek.del', itemId: o.item.id })));
+}
+
+// ---------- Heute ----------
+function renderHeute(h) {
+  if (!S.day) S.day = today();
+  const date = S.day; const e = entryFor(h, date); const r = e && e.t === 'r' ? rez(e.r) : null;
+  const wd = weekDates(weekStart(date)); let anyMiss = false;
+  const strip = wd.map((d) => { const miss = missing(h, d); if (miss) anyMiss = true; const x = pd(d);
+    return '<button data-act="goday" data-d="' + d + '" aria-current="' + (d === date ? 'date' : 'false') + '" class="' + (d === today() ? 'td' : '') + '" aria-label="' + esc(dayLabel(d)) + (miss ? ', es fehlt etwas' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b>' + (miss ? '<i class="miss"></i>' : '') + '</button>'; }).join('');
+  let html = '<div class="daynav"><button class="iconbtn" data-act="day" data-d="-1" aria-label="Vorheriger Tag">' + ICON.left + '</button>' +
+    '<div class="lbl"><b>' + esc(dayLabel(date)) + '</b><span>' + relLabel(date) + (date !== today() ? ' · <button class="linkbtn" data-act="today">zu heute</button>' : '') + '</span></div>' +
+    '<button class="iconbtn" data-act="day" data-d="1" aria-label="Nächster Tag">' + ICON.right + '</button></div>' +
+    '<div class="strip">' + strip + '</div>' + (anyMiss ? '<p class="legend"><i></i>Punkt = es fehlt noch etwas fürs Abendessen</p>' : '');
+  const mit = mittagFor(h, date);
+  if (!r) {
+    const t = e ? entryTitle(e) : 'Noch nichts geplant';
+    html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc(t) + '</div>' +
+      (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
+      '<div class="row2">' + (!e || e.t === 'wunsch' ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Liebling wählen</button>' : '') +
+      '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
+    if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
+    $('#view').innerHTML = html; return;
+  }
+  const en = h.eintraege[ekey(date, r.id)] || {};
+  const zs = zutatenFor(h, date, r).map((z) => ({ z, s: en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z) }));
+  const need = zs.filter((x) => x.s !== 'immer'); const ok = need.filter((x) => x.s === 'da').length;
+  const nMiss = zs.filter((x) => x.s === 'fehlt' || x.s === 'wenig').length;
+  const fav = isFav(h, r.id);
+  html += '<div class="card"><div class="ctop"><div class="eyebrow">Abendessen' + (date === today() ? ' · heute' : '') + '</div>' +
+    '<button class="iconbtn fav" data-act="fav" data-r="' + esc(r.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Aus den Lieblingen entfernen' : 'Zu den Lieblingen') + '">' + (fav ? ICON.heartOn : ICON.heart) + '</button></div>' +
+    '<div class="dish-title">' + esc(r.titel) + '</div>' + (r.untertitel ? '<p class="sub">' + esc(r.untertitel) + '</p>' : '') +
+    '<div class="chips">' + [r.zeit, r.methode].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') +
+    (e.moved ? '<span class="chip warm">verschoben' + (e.reste ? ' – Reste-Hinweis prüfen' : '') + '</span>' : e.reste ? '<span class="chip warm">' + esc(e.reste) + '</span>' : '') + '</div>' +
+    '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-act="pers" data-d="-1" aria-label="eine Portion weniger">−</button><span>' + persFor(h, date, r) + '</span><button data-act="pers" data-d="1" aria-label="eine Portion mehr">+</button></div></div>' +
+    '<button class="btn primary" data-act="cook">' + ICON.play + ' Kochen starten</button>' +
+    '<div class="row2"><button class="btn line" data-act="gekocht" aria-pressed="' + (en.gekocht ? 'true' : 'false') + '">' + ICON.check + (en.gekocht ? ' Gekocht' : ' Gekocht') + '</button>' +
+    '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
+  if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
+  html += '<h2 class="sec">Zutaten <small>' + (en.gekocht ? 'verwendet' : ok + ' von ' + need.length + ' da') + '</small></h2>' +
+    (nMiss && !en.gekocht ? '<button class="btn line" data-act="fehlend">' + ICON.einkauf + ' Fehlendes auf die Liste (' + nMiss + ')</button>' : '') + '<div class="ing">' +
+    zs.map(({ z, s }, i) => {
+      const lab = { da: 'da', wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', immer: 'immer da', verw: '' }[s];
+      const btn = s === 'fehlt' || s === 'wenig';
+      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div>' +
+        '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>' +
+        (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
+    }).join('') + '</div>';
+  if (r.steamer && r.steamer.length) html += '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>';
+  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div><ol class="steps">' + (r.schritte || []).map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
+    (r.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
+  if (en.gekocht || date <= today()) {
+    const seg = (field, opts, lab) => '<div class="seg" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (en[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
+    html += '<div class="card rate"><h2 class="sec">Bewertung</h2>' +
+      '<div class="lab">Wie wars?</div>' + seg('sterne', [[1, '★', '1 Stern'], [2, '★★', '2 Sterne'], [3, '★★★', '3 Sterne – kommt zu den Lieblingen']], 'Sterne') +
+      '<div class="lab">Kind hat gegessen</div>' + seg('kind', [['gut', 'alles', 'Kind hat alles gegessen'], ['teils', 'teils', 'Kind hat teilweise gegessen'], ['nicht', 'nichts', 'Kind hat nichts gegessen']], 'Kind') +
+      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(date, r.id)) + '" placeholder="z. B. weniger Salz, Menge war zu viel">' + esc(en.notiz || '') + '</textarea></div>';
+  }
+  $('#view').innerHTML = html;
+}
+
+// ---------- Woche (Montag bis Sonntag) ----------
+function renderWoche(h) {
+  if (!S.wk) S.wk = defaultWeek();
+  const ds = weekDates(S.wk); const cur = S.wk === defaultWeek();
+  S.wkSlots = ds.map((d) => entryFor(h, d));
+  let html = '<div class="wknav"><button class="iconbtn" data-act="wk" data-d="-1" aria-label="Vorherige Woche">' + ICON.left + '</button>' +
+    '<div class="lbl"><b>KW ' + kwNum(S.wk) + '</b><span>' + pd(ds[0]).getDate() + '. ' + (pd(ds[0]).getMonth() !== pd(ds[6]).getMonth() ? MON[pd(ds[0]).getMonth()].slice(0, 3) + ' ' : '') + '– ' + pd(ds[6]).getDate() + '. ' + MON[pd(ds[6]).getMonth()] +
+    (S.wk === weekStart(today()) ? ' · diese Woche' : S.wk === weekStart(addDays(today(), 7)) ? ' · nächste Woche' : '') + (cur ? '' : ' · <button class="linkbtn" data-act="wktoday">' + (pd(today()).getDay() % 6 === 0 ? 'zu nächster Woche' : 'zu heute') + '</button>') + '</span></div>' +
+    '<button class="iconbtn" data-act="wk" data-d="1" aria-label="Nächste Woche">' + ICON.right + '</button></div>';
+  html += '<div class="wk" id="wk">' + ds.map((d) => { const x = pd(d); return '<div class="d' + (d === today() ? ' today' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b></div>'; }).join('') +
+    '<div class="cards" id="wkCards" style="grid-row: 1 / span 7">' + cardsHtml(h, S.wkSlots, ds) + '</div></div>' +
+    '<p class="muted center">Antippen zum Ändern · am Griff oder lange drücken zum Verschieben</p>';
+  const off = offenList(h);
+  if (off.length) html += '<div class="card"><h2 class="sec">Noch nicht eingeplant</h2><div class="sugg">' + off.map((id) => '<button data-act="offen" data-r="' + esc(id) + '">' + esc(rez(id).titel) + '</button>').join('') + '</div><p class="muted">Antippen und einen Tag wählen.</p></div>';
+  html += '<div class="card"><label class="sec" for="wunsch" style="font-weight:700">Wunsch für die nächste Planung</label><textarea id="wunsch" placeholder="z. B. mal wieder Gschwellti mit Käse">' + esc(h.wunsch || '') + '</textarea></div>';
+  $('#view').innerHTML = html;
+}
+function cardsHtml(h, slots, ds) {
+  return slots.map((e, i) => {
+    const d = ds[i]; const r = e && e.t === 'r' ? rez(e.r) : null;
+    const done = r && (h.eintraege[ekey(d, r.id)] || {}).gekocht;
+    const cls = !e ? ' free' : e.t === 'wunsch' ? ' wish' : e.t === 'aus' ? ' out' : e.t === 'eigen' ? ' own' : '';
+    return '<div class="c' + cls + (done ? ' done' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + esc(entryMeta(h, d, e)) + '</span></button>' +
+      (done ? '<span class="tag">' + (((h.eintraege[ekey(d, r.id)] || {}).sterne) ? '★'.repeat(h.eintraege[ekey(d, r.id)].sterne) : 'gekocht') + '</span>' : '') + (e ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
+  }).join('');
+}
+let drag = null, press = null;
+function fixedDay(h, d, e) { return d < today() || (e && e.t === 'r' && (h.eintraege[ekey(d, e.r)] || {}).gekocht); }
+function startDrag(i, y, pid) {
+  const box = $('#wkCards'); if (!box || !S.wkSlots) return;
+  const ds = weekDates(S.wk); const h = H();
+  if (!S.wkSlots[i] || fixedDay(h, ds[i], S.wkSlots[i])) { toast(ds[i] < today() ? 'Vergangene Tage bleiben, wie sie sind' : 'Schon gekocht'); return; }
+  drag = { i, t: i, y0: y, dates: ds, id: pid };
+  try { box.setPointerCapture(pid); } catch (e) { /* ok */ }
+  box.children[i].classList.add('drag');
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+function wkDown(e) {
+  if (!$('#wkCards') || e.button > 0) return;
+  const hd = e.target.closest('[data-handle]');
+  if (hd && hd.dataset.handle !== undefined && hd.dataset.handle !== '') { e.preventDefault(); startDrag(+hd.dataset.handle, e.clientY, e.pointerId); return; }
+  const c = e.target.closest('#wkCards .c'); if (!c) return;
+  press = { x: e.clientX, y: e.clientY, pid: e.pointerId, t: setTimeout(() => { const p = press; press = null; if (p) { lastAct = Date.now() + 600; startDrag(+c.dataset.i, p.y, p.pid); } }, 400) };
+}
+function wkMove(e) {
+  if (press && (Math.abs(e.clientX - press.x) > 8 || Math.abs(e.clientY - press.y) > 8)) { clearTimeout(press.t); press = null; }
+  if (!drag || e.pointerId !== drag.id) return;
+  const box = $('#wkCards'); const h = H();
+  const dy = Math.max(-drag.i * 72, Math.min((6 - drag.i) * 72, e.clientY - drag.y0));
+  let t = drag.i + Math.round(dy / 72);
+  if (fixedDay(h, drag.dates[t], S.wkSlots[t])) t = drag.i; // auf vergangene/gekochte Tage nicht ablegen
+  if (t !== drag.t) { const old = box.children[drag.t]; if (old && drag.t !== drag.i) old.classList.remove('tgt'); if (t !== drag.i) box.children[t].classList.add('tgt'); drag.t = t; }
+  box.children[drag.i].style.transform = 'translateY(' + dy + 'px)';
+}
+function wkUp(e) {
+  if (press) { clearTimeout(press.t); press = null; }
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; lastAct = Date.now(); S.dirtyRender = false;
+  if (e.type === 'pointercancel' || d.t === d.i) { render(); return; }
+  moveDay(d.dates[d.i], d.dates[d.t]);
+}
+
+// ---------- Blätter für Tage ----------
+function sheet(title, body, handler) {
+  $('#layer').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="shead"><h3 id="shT">' + esc(title) + '</h3><button class="iconbtn" data-x="close" aria-label="Schliessen">' + ICON.x + '</button></div>' + body + '</div></div>';
+  focusSheet();
+  setLayerHandler((ev) => {
+    if (ev.target.classList.contains('scrim')) return closeLayer();
+    const b = ev.target.closest('[data-x]'); if (!b) return;
+    if (b.dataset.x === 'close') return closeLayer();
+    handler(b, ev);
+  });
+}
+function openDay(date) {
+  const h = H(); const e = entryFor(h, date); const claude = claudeEntry(date);
+  const done = e && e.t === 'r' && (h.eintraege[ekey(date, e.r)] || {}).gekocht; const past = date < today();
+  const btn = (x, label, cls) => '<button class="btn ' + (cls || 'line') + ' left" data-x="' + x + '">' + label + '</button>';
+  sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' +
+    (e && e.t === 'r' ? '<button class="btn primary" data-x="view">' + ICON.play + ' Ansehen · Portionen · Zutaten</button>' : '') +
+    '<div class="grid2">' + btn('rezept', ICON.book + ' Rezept wählen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', ICON.pen + ' Eigenes Gericht') + btn('aus', ICON.out + ' Auswärts') + btn('reste', ICON.check + ' Reste') +
+    (!past && !(e && e.t === 'r') ? btn('wunsch', ICON.star + ' Wunsch an Claude') : '') +
+    (e && !done && !past ? btn('move', ICON.move + ' Verschieben') : '') + (e && !done ? btn('leer', ICON.x + ' Leeren') : '') + '</div>' +
+    (h.kal && h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : ''), (b) => {
+    const x = b.dataset.x;
+    if (x === 'view') { closeLayer(); S.day = date; S.dayAuto = false; return goTab('heute', -1); }
+    if (x === 'rezept') return openPicker(date);
+    if (x === 'eigen') return openText(date, 'eigen', 'Eigenes Gericht', 'z. B. Pizza vom Italiener, Spiegeleier mit Rösti', e && e.t === 'eigen' ? e.text : '');
+    if (x === 'wunsch') return openText(date, 'wunsch', 'Wunsch an Claude', 'z. B. etwas mit Kürbis, schnell, vegetarisch', e && e.t === 'wunsch' ? e.text : '');
+    if (x === 'aus') { closeLayer(); return setDay(date, { t: 'aus', text: 'Auswärts' }, shortDate(date) + ': auswärts'); }
+    if (x === 'reste') { closeLayer(); return setDay(date, { t: 'eigen', text: 'Reste' }, shortDate(date) + ': Reste'); }
+    if (x === 'leer') { closeLayer(); return setDay(date, { t: 'leer' }, shortDate(date) + ' geleert'); }
+    if (x === 'reset') { closeLayer(); return setDay(date, null, 'Claudes Plan wiederhergestellt'); }
+    if (x === 'move') return openMove(date);
+  });
+}
+function openText(date, t, title, ph, val) {
+  sheet(title + ' · ' + shortDate(date), '<div><label for="txIn">' + (t === 'wunsch' ? 'Was wünscht ihr euch?' : 'Was gibt es?') + '</label><input class="txt" id="txIn" maxlength="80" placeholder="' + esc(ph) + '" value="' + esc(val || '') + '"></div>' +
+    '<button class="btn primary" data-x="ok">Speichern</button>', (b) => {
+    if (b.dataset.x !== 'ok') return;
+    const v = $('#txIn').value.trim(); if (!v) { $('#txIn').focus(); return; }
+    closeLayer(); setDay(date, { t, text: v.slice(0, 80) }, t === 'wunsch' ? 'Wunsch eingetragen – Claude plant ihn ein' : shortDate(date) + ': ' + v);
+  });
+  const save = () => { const v = $('#txIn').value.trim(); if (!v) return closeLayer(); closeLayer(); setDay(date, { t, text: v.slice(0, 80) }, t === 'wunsch' ? 'Wunsch eingetragen – Claude plant ihn ein' : shortDate(date) + ': ' + v.slice(0, 40)); };
+  sheetEnter = save; const l = $('#layer'); const inner = l.onclick; l.onclick = (ev) => { if (ev.target.classList.contains('scrim')) return save(); inner(ev); };
+  setTimeout(() => { const i = $('#txIn'); if (i) i.focus(); }, 50);
+}
+function openMove(from, rid) {
+  const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
+  const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (e && e.claude && e.t === 'aus') continue; uniq.push(d); }
+  const title = rid ? rez(rid).titel : 'Verschieben';
+  sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
+    return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
+    if (b.dataset.x !== 'to') return; closeLayer();
+    if (rid) setDay(b.dataset.d, { t: 'r', r: rid }, rez(rid).titel + ' am ' + shortDate(b.dataset.d));
+    else moveDay(from, b.dataset.d);
+  });
+}
+const GRUPPEN = [['offen', 'Noch offen'], ['fav', 'Lieblinge'], ['klassiker', 'Klassiker'], ['fest', 'Besondere Tage'], ['alle', 'Alle']];
+function openPicker(date, gruppe) {
+  const h = H(); const st = stats(h); const off = new Set(offenList(h));
+  let g = gruppe || (Object.keys(S.woche.rezepte).some((id) => isFav(h, id, st)) ? 'fav' : 'alle'), fast = false, q = '';
+  const planned = {}; for (let i = -1; i < 30; i++) { const d = addDays(today(), i); const e = entryFor(h, d); if (e && e.t === 'r' && !planned[e.r]) planned[e.r] = d; }
+  const list = () => {
+    const seen = new Map(); const words = norm(q).split(' ').filter(Boolean);
+    for (const [id, r] of Object.entries(S.woche.rezepte)) {
+      if (!words.length) {
+        if (g === 'offen' && !off.has(id)) continue;
+        if (g === 'fav' && !isFav(h, id, st)) continue;
+        if ((g === 'klassiker' || g === 'fest') && r.gruppe !== g) continue;
+      } else if (!words.every((w) => norm(r.titel + ' ' + (r.untertitel || '')).includes(w))) continue;
+      if (fast && !(r.minuten && r.minuten <= 20)) continue;
+      const key = norm(r.titel); const x = st[id] || {};
+      const prev = seen.get(key); if (prev && (prev.x.last || '') >= (x.last || '')) continue;
+      seen.set(key, { id, r, x });
+    }
+    return [...seen.values()].sort((a, b) => (isFav(h, b.id, st) - isFav(h, a.id, st)) || a.r.titel.localeCompare(b.r.titel, 'de'));
+  };
+  const dm = (d) => { const x = pd(d); return x.getDate() + '.' + (x.getMonth() + 1) + '.'; };
+  const listHtml = () => { const items = list();
+    return items.length ? items.map(({ id, r, x }) => '<button class="r rowbtn" data-x="pick" data-r="' + esc(id) + '"><span class="nm pl"><b>' + esc(r.titel) + '</b><span>' +
+      esc([r.zeit, x.sterne ? '★'.repeat(x.sterne) : '', planned[id] ? 'geplant ' + shortDate(planned[id]) : x.last ? 'zuletzt ' + dm(x.last) : ''].filter(Boolean).join(' · ')) + '</span></span></button>').join('')
+      : '<p class="empty">' + (q ? 'Nichts gefunden für «' + esc(q) + '».' : g === 'fav' ? 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.' : fast ? 'Nichts unter 20 Minuten in dieser Gruppe – «Alle» probieren.' : 'Nichts gefunden.') + '</p>'; };
+  const draw = () => {
+    sheet('Rezept für ' + shortDate(date), '<div class="seg">' + GRUPPEN.filter(([k]) => k !== 'offen' || off.size).map(([k, l]) => '<button data-x="g" data-g="' + k + '" aria-pressed="' + (g === k && !q) + '">' + l + (k === 'offen' ? ' (' + off.size + ')' : '') + '</button>').join('') +
+      '<button data-x="fast" aria-pressed="' + fast + '">≤ 20 Min</button></div>' +
+      '<input class="txt" id="pkQ" placeholder="Alle Rezepte durchsuchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search">' +
+      '<div class="list" id="pkList">' + listHtml() + '</div>', (b) => {
+      const x = b.dataset.x;
+      if (x === 'g') { g = b.dataset.g; q = ''; draw(); }
+      if (x === 'fast') { fast = !fast; draw(); }
+      if (x === 'pick') { closeLayer(); setDay(date, { t: 'r', r: b.dataset.r }, rez(b.dataset.r).titel + ' am ' + shortDate(date)); }
+    });
+    const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkList').innerHTML = listHtml(); };
+  };
+  draw();
+}
+
+// ---------- Kochmodus ----------
+let wakeLock = null, cookRedraw = null, wantLock = false;
+async function lockScreen() { wantLock = true; try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { const wl = await navigator.wakeLock.request('screen'); if (!wantLock) { wl.release().catch(() => {}); return; } wakeLock = wl; wakeLock.addEventListener('release', () => { wakeLock = null; }); if (cookRedraw) cookRedraw(); const w = $('#wakeNote'); if (w) w.hidden = false; } } catch (e) { wakeLock = null; } }
+function unlockScreen() { wantLock = false; if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
+function stepText(s) { return typeof s === 'string' ? s : s.text; }
+const STEPSTOP = new Set(['best', 'packung', 'oder', 'kleine', 'kleiner', 'grosse', 'grosser', 'frische', 'gekochte', 'gehackte', 'passierte', 'neuen', 'gleich', 'einfrieren', 'servieren', 'stangen', 'scheiben', 'nature', 'migros', 'alnatura', 'optigal', 'pelican', 'longobardi', 'bronzo', 'sole', 'fein', 'braun', 'atlantisch', 'tiefkuhler', 'annas', 'anna', 'fertig', 'assortiert']);
+const STEPALIAS = { parmigiano: ['parmesan'], rindshackfleisch: ['hack', 'hackfleisch'], milchdrink: ['milch'], kalbsbratkugeli: ['kugeli'], bratkugeli: ['kugeli'], risottoreis: ['reis'], langkornreis: ['reis'], basmatireis: ['reis'], lachsfilets: ['lachs'], lachsfilet: ['lachs'], dorschfilets: ['dorsch'], pouletschnitzel: ['poulet'], pouletbrust: ['poulet'], pouletschenkel: ['poulet'], kidneybohnen: ['bohnen'], raclettekase: ['raclette', 'kase'], lasagneblatter: ['lasagne', 'blatter'], eier: ['ei', 'eier'], pizzateig: ['teig'], halbrahm: ['rahm'], saucenhalbrahm: ['rahm'], kalbsgeschnetzeltes: ['fleisch', 'geschnetzeltes'], reibkase: ['kase'], blattspinat: ['spinat'], erbsli: ['erbsli', 'erbsen'] };
+function stepZutaten(s, zs) { // Zutaten, die in diesem Schritt vorkommen
+  if (s && typeof s === 'object' && Array.isArray(s.z)) return s.z.map((i) => zs[i]).filter(Boolean);
+  const words = norm(stepText(s)).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean);
+  const hit = (w) => [w, ...(STEPALIAS[w] || [])].some((k) => words.some((t) => k.length <= 3 ? t === k : t.startsWith(k.slice(0, Math.max(4, k.length - 2))) || (t.length >= 5 && k.endsWith(t))));
+  return zs.filter((z) => norm(z.name).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
+}
+function openCook(date, r) {
+  const zs = zutatenFor(H(), date, r);
+  let i = 0, showZ = false, lastNav = 0; const steps = r.schritte || [];
+  const zrow = (z) => '<div><b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b><span>' + esc(fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : '')) + '</span></div>';
+  const draw = () => {
+    const last = i >= steps.length - 1; const sz = stepZutaten(steps[i], zs);
+    $('#layer').innerHTML = '<div class="cook" role="dialog" aria-modal="true" aria-label="Kochmodus: ' + esc(r.titel) + '">' +
+      '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(r.titel) + ' · ' + persFor(H(), date, r) + ' Portionen</div>' +
+      '<button class="btn line small" data-c="zut" aria-pressed="' + showZ + '">' + (showZ ? 'Schritte' : 'Alle Zutaten') + '</button></div>' +
+      '<div class="prog" aria-hidden="true">' + steps.map((_, k) => '<i class="' + (k <= i ? 'on' : '') + '"></i>').join('') + '</div>' +
+      '<div class="body" aria-live="polite">' + (showZ ? '<div class="zl">' + zs.map(zrow).join('') + '</div>'
+        : '<div class="num">Schritt ' + (i + 1) + ' von ' + steps.length + '</div>' +
+          (sz.length ? '<div class="zl step-z">' + sz.map(zrow).join('') + '</div>' : '') +
+          '<p class="step">' + esc(stepText(steps[i] || '')) + '</p>' +
+          (i === 0 && r.steamer ? '<div class="steamer" style="margin-top:20px"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : '')) + '</div>' +
+      '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' +
+      '<div class="nav"><button class="btn back" data-c="back" ' + (i === 0 ? 'disabled' : '') + '>Zurück</button>' +
+      (last ? '<button class="btn next" data-c="close">Schliessen</button>' : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
+  };
+  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; showZ = false; draw(); } };
+  const close = () => { cookRedraw = null; document.removeEventListener('keydown', key); closeLayer(); if (S.tab !== 'einkauf') unlockScreen(); };
+  const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
+  draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', key);
+  setLayerHandler((e) => {
+    const b = e.target.closest('[data-c]'); if (!b) return;
+    const c = b.dataset.c;
+    if (c === 'close') { if (b.classList.contains('next') && Date.now() - lastNav < 900) return; return close(); }
+    if (c === 'zut') { showZ = !showZ; draw(); }
+    if (c === 'next') go(1);
+    if (c === 'back') go(-1);
+  });
+  const layer = $('#layer'); let tx = 0, ty = 0;
+  layer.ontouchstart = (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; };
+  layer.ontouchend = (e) => { const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); };
+}
 
 // ---------- Aktionen ----------
 function addEinkauf(name, menge, einheit) {
@@ -782,23 +1209,6 @@ function openLieferung() {
     draw();
   });
 }
-function gekocht(dish) {
-  const h = H(); const key = ekey(dish.id); const was = h.eintraege[key] || {};
-  if (was.gekocht) { commit([{ t: 'ungekocht', key }], 'Nicht gekocht – Vorrat zurückgebucht', [{ t: 'kochen', key, am: was.am || today(), abzug: was.abzug || [] }]); return; }
-  const abzug = []; const work = clone(h);
-  for (const z of dish.zutaten || []) {
-    if (z.immer) continue;
-    const v = matchVorrat(work, z.name); if (!v || v.status === 'leer') continue;
-    if (z.ganz) { abzug.push({ itemId: v.id, leer: true }); v.status = 'leer'; v.menge = null; continue; }
-    if (v.menge != null && z.menge != null && sameDim(v.einheit, z.einheit)) {
-      const take = Math.min(toBase(v.menge, v.einheit)[0], toBase(z.menge, z.einheit)[0]);
-      const d = -r3(fromBase(take, v.einheit)); abzug.push({ itemId: v.id, d, e: v.einheit }); applyDelta(v, d, v.einheit);
-    }
-  }
-  const names = [...new Set(abzug.map((d) => (h.vorrat.find((x) => x.id === d.itemId) || {}).name).filter(Boolean))];
-  commit([{ t: 'kochen', key, am: today(), abzug }], names.length ? 'Gekocht · ' + names.length + ' Zutaten vom Vorrat abgezogen' : 'Als gekocht markiert', [{ t: 'ungekocht', key }]);
-}
-
 // ---------- Sync mit GitHub ----------
 let syncTimer = null, syncing = false, wocheEtag = ls.get('wocheEtag', null), hhEtag = null;
 function scheduleSync(ms = 900) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms); }
@@ -834,8 +1244,7 @@ async function syncNow() {
     try {
       const w = await getJson('woche.json', S.woche ? wocheEtag : null);
       if (w.data) {
-        if (!S.woche || S.woche.von !== w.data.von) S.dayIdx = null;
-        S.woche = w.data; S.wocheMissing = false; wocheEtag = w.etag; ls.set('woche', S.woche); ls.set('wocheEtag', wocheEtag); S.dirtyRender = true;
+        S.woche = normWoche(w.data); S.wocheMissing = false; wocheEtag = w.etag; ls.set('woche', S.woche); ls.set('wocheEtag', wocheEtag); S.dirtyRender = true;
       } else if (w.missing) { S.wocheMissing = true; S.dirtyRender = true; }
     } catch (e) { wocheErr = 'Wochenmenü: ' + (e.message || 'Fehler'); }
     // 2. Haushalt: neusten Stand holen, eigene Änderungen darauf anwenden, mit sha zurückschreiben
@@ -891,8 +1300,8 @@ function shell() {
 }
 function typing() { const a = document.activeElement; return a && a.closest && a.closest('#view') && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.id !== 'addInput')); }
 function render() {
-  if (typing()) { S.dirtyRender = true; return; }
-  $('#title').textContent = S.tab === 'heute' && S.woche && S.dayIdx != null && dates()[S.dayIdx] !== today() ? 'Menü' : TITLES[S.tab];
+  if (typing() || drag) { S.dirtyRender = true; return; }
+  $('#title').textContent = S.tab === 'heute' && S.day && S.day !== today() ? 'Menü' : TITLES[S.tab];
   $('#sync').innerHTML = syncHtml();
   document.querySelectorAll('nav.tabs button').forEach((b) => b.setAttribute('aria-current', b.dataset.tab === S.tab ? 'page' : 'false'));
   const h = H();
@@ -907,115 +1316,6 @@ function render() {
 
 function dayLabel(date) { const d = pd(date); return WTL[d.getDay()] + ', ' + d.getDate() + '. ' + MON[d.getMonth()]; }
 function relLabel(date) { const n = daysBetween(today(), date); return n === 0 ? 'Heute' : n === 1 ? 'Morgen' : n === -1 ? 'Gestern' : (n > 0 ? 'in ' + n + ' Tagen' : 'vor ' + -n + ' Tagen'); }
-function missing(h, g) { return g && !(h.eintraege[ekey(g.id)] || {}).gekocht && (g.zutaten || []).some((z) => ['fehlt', 'wenig'].includes(zStatus(h, z))); }
-
-function renderHeute(h) {
-  const ds = dates();
-  if (S.dayIdx == null) { const i = ds.indexOf(today()); S.dayIdx = i >= 0 ? i : (today() > S.woche.bis ? ds.length - 1 : 0); }
-  S.dayIdx = Math.max(0, Math.min(ds.length - 1, S.dayIdx));
-  const date = ds[S.dayIdx]; const dish = dishFor(h, date);
-  let anyMiss = false;
-  const strip = ds.map((d, i) => { const miss = missing(h, dishFor(h, d)); if (miss) anyMiss = true; const x = pd(d);
-    return '<button data-act="goday" data-i="' + i + '" aria-current="' + (i === S.dayIdx ? 'date' : 'false') + '" aria-label="' + esc(dayLabel(d)) + (miss ? ', es fehlt etwas' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b>' + (miss ? '<i class="miss"></i>' : '') + '</button>'; }).join('');
-  let html = '<div class="daynav"><button class="iconbtn" data-act="day" data-d="-1" aria-label="Vorheriger Tag" ' + (S.dayIdx === 0 ? 'disabled' : '') + '>' + ICON.left + '</button>' +
-    '<div class="lbl"><b>' + esc(dayLabel(date)) + '</b><span>' + relLabel(date) + '</span></div>' +
-    '<button class="iconbtn" data-act="day" data-d="1" aria-label="Nächster Tag" ' + (S.dayIdx === ds.length - 1 ? 'disabled' : '') + '>' + ICON.right + '</button></div>' +
-    '<div class="strip">' + strip + '</div>' + (anyMiss ? '<p class="legend"><i></i>Punkt = es fehlt noch etwas fürs Abendessen</p>' : '');
-  const mit = (S.woche.mittag || {})[date];
-  if (!dish) {
-    html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc((S.woche.frei || {})[date] || 'Nichts geplant') + '</div><p class="sub">Kein Einkauf nötig.</p></div>';
-    if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
-    $('#view').innerHTML = html; return;
-  }
-  const e = h.eintraege[ekey(dish.id)] || {};
-  const zs = (dish.zutaten || []).map((z) => ({ z, s: e.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z) }));
-  const need = zs.filter((x) => x.s !== 'immer'); const ok = need.filter((x) => x.s === 'da').length;
-  html += '<div class="card"><div class="eyebrow">Abendessen' + (date === today() ? ' · heute' : '') + '</div>' +
-    '<div class="dish-title">' + esc(dish.titel) + '</div>' + (dish.untertitel ? '<p class="sub">' + esc(dish.untertitel) + '</p>' : '') +
-    '<div class="chips">' + [dish.zeit, dish.methode].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + (resteText(dish, dish.id, date) ? '<span class="chip warm">' + esc(resteText(dish, dish.id, date)) + '</span>' : '') + '</div>' +
-    '<button class="btn primary" data-act="cook">' + ICON.play + ' Kochen starten</button>' +
-    '<button class="btn line" data-act="gekocht" aria-pressed="' + (e.gekocht ? 'true' : 'false') + '">' + ICON.check + (e.gekocht ? ' Gekocht · zurücknehmen' : ' Als gekocht markieren') + '</button></div>';
-  if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
-  html += '<h2 class="sec">Zutaten <small>' + (e.gekocht ? 'verwendet' : ok + ' von ' + need.length + ' da') + '</small></h2><div class="ing">' +
-    zs.map(({ z, s }, i) => {
-      const lab = { da: 'da', wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', immer: 'immer da', verw: '' }[s];
-      const btn = s === 'fehlt' || s === 'wenig';
-      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div>' +
-        '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>' +
-        (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
-    }).join('') + '</div>';
-  if (dish.steamer && dish.steamer.length) html += '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + dish.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>';
-  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div><ol class="steps">' + (dish.schritte || []).map((s) => '<li><span>' + esc(s) + '</span></li>').join('') + '</ol>' +
-    (dish.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
-  if (e.gekocht || date <= today()) {
-    const seg = (field, opts, lab) => '<div class="seg" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (e[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
-    html += '<div class="card rate"><h2 class="sec">Bewertung</h2>' +
-      '<div class="lab">Wie wars?</div>' + seg('sterne', [[1, '★', '1 Stern'], [2, '★★', '2 Sterne'], [3, '★★★', '3 Sterne']], 'Sterne') +
-      '<div class="lab">Kind hat gegessen</div>' + seg('kind', [['gut', 'alles', 'Kind hat alles gegessen'], ['teils', 'teils', 'Kind hat teilweise gegessen'], ['nicht', 'nichts', 'Kind hat nichts gegessen']], 'Kind') +
-      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(dish.id)) + '" placeholder="z. B. weniger Salz, Kind mochte die Sauce">' + esc(e.notiz || '') + '</textarea></div>';
-  }
-  $('#view').innerHTML = html;
-}
-
-function renderWoche(h) {
-  const ds = dates(); const pm = planMap(h);
-  S.wkSlots = ds.map((d) => pm[d] || null);
-  let html = '<div class="wk" id="wk">' + ds.map((d) => { const x = pd(d); return '<div class="d' + (d === today() ? ' today' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b></div>'; }).join('') +
-    '<div class="cards" id="wkCards" style="grid-row: 1 / span ' + ds.length + '">' + cardsHtml(h, S.wkSlots, ds) + '</div></div>' +
-    '<p class="muted center">Zum Verschieben am Griff ziehen oder ein Gericht lange drücken.</p>';
-  html += '<div class="card"><label class="sec" for="wunsch" style="font-weight:700">Wunsch für nächste Woche</label><textarea id="wunsch" placeholder="z. B. mal wieder Gschwellti mit Käse">' + esc(h.wunsch || '') + '</textarea></div>';
-  $('#view').innerHTML = html;
-}
-function cardsHtml(h, cards, ds) {
-  return cards.map((id, i) => {
-    const g = id && S.woche.gerichte[id];
-    const done = g && (h.eintraege[ekey(id)] || {}).gekocht;
-    const t = g ? '<b>' + esc(g.titel) + '</b><span>' + esc([g.zeit, resteText(g, id, ds[i])].filter(Boolean).join(' · ')) + '</span>' : '<b>' + esc((S.woche.frei || {})[ds[i]] || 'frei') + '</b><span>nichts geplant</span>';
-    return '<div class="c' + (g ? '' : ' free') + (done ? ' done' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-i="' + i + '">' + t + '</button>' + (done ? '<span class="tag">gekocht</span>' : '') +
-      '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span></div>';
-  }).join('');
-}
-
-// Ziehen & Ablegen in der Woche: am Griff sofort, auf der Karte nach langem Drücken (400 ms)
-let drag = null, press = null;
-function startDrag(i, y, pid) {
-  const box = $('#wkCards'); if (!box) return;
-  drag = { i, y0: y, top0: i * 72, slots: S.wkSlots.slice(), orig: S.wkSlots.slice(), moved: false, id: pid };
-  try { box.setPointerCapture(pid); } catch (e) { /* ok */ }
-  box.children[i].classList.add('drag');
-  if (navigator.vibrate) navigator.vibrate(15);
-}
-function wkDown(e) {
-  if (!$('#wkCards') || e.button > 0) return;
-  const hd = e.target.closest('[data-handle]');
-  if (hd) { e.preventDefault(); startDrag(+hd.dataset.handle, e.clientY, e.pointerId); return; }
-  const c = e.target.closest('#wkCards .c'); if (!c) return;
-  press = { x: e.clientX, y: e.clientY, pid: e.pointerId, t: setTimeout(() => { const p = press; press = null; if (p) { lastAct = Date.now() + 600; startDrag(+c.dataset.i, p.y, p.pid); } }, 400) };
-}
-function wkMove(e) {
-  if (press && (Math.abs(e.clientX - press.x) > 8 || Math.abs(e.clientY - press.y) > 8)) { clearTimeout(press.t); press = null; }
-  if (!drag || e.pointerId !== drag.id) return;
-  const box = $('#wkCards'); const n = drag.slots.length;
-  const y = Math.max(0, Math.min((n - 1) * 72, drag.top0 + e.clientY - drag.y0));
-  const t = Math.round(y / 72);
-  if (t !== drag.i) {
-    const el = box.children[drag.i]; el.style.transform = '';
-    const ref = t > drag.i ? box.children[t + 1] || null : box.children[t];
-    box.insertBefore(el, ref); // Knoten verschieben statt neu bauen: Finger-Ziel bleibt erhalten
-    drag.slots.splice(t, 0, drag.slots.splice(drag.i, 1)[0]); drag.i = t; drag.moved = true;
-  }
-  box.children[drag.i].style.transform = 'translateY(' + (y - drag.i * 72) + 'px)';
-}
-function wkUp(e) {
-  if (press) { clearTimeout(press.t); press = null; }
-  if (!drag || e.pointerId !== drag.id) return;
-  const d = drag; drag = null; lastAct = Date.now();
-  if (e.type === 'pointercancel' || !d.moved) { render(); return; }
-  const ds = dates(); const plan = {}, prev = {};
-  ds.forEach((x, i) => { if (d.slots[i]) plan[x] = d.slots[i]; if (d.orig[i]) prev[x] = d.orig[i]; });
-  commit([{ t: 'plan', plan, von: S.woche.von }], 'Verschoben', [{ t: 'plan', plan: prev, von: S.woche.von }]);
-}
-
 // ---------- Einkauf & Vorrat ----------
 function renderListe(h, kind) {
   const isEk = kind === 'einkauf';
@@ -1045,7 +1345,7 @@ function einkaufHtml(h) {
       '<button class="x" data-act="ekdel" data-id="' + id + '" aria-label="' + esc(it.name) + ' löschen">' + ICON.x + '</button></div>';
   }
   if (open) html += '</div>';
-  return html + '<p class="muted">Selbst gekauft: Kreis antippen, dann ist es im Vorrat.</p>';
+  return html + '<p class="muted">Selbst gekauft: Kreis antippen, dann ist es im Vorrat.</p><p class="muted wake" id="wakeNote"' + (wakeLock ? '' : ' hidden') + '>☀ Bildschirm bleibt an, solange die Liste offen ist</p>';
 }
 function vorratHtml(h, q) {
   let html = ''; const k = norm(q);
@@ -1116,9 +1416,17 @@ function addFromInput(name, keepFocus) {
 }
 
 // ---------- Blätter (Bearbeiten, Einstellungen) ----------
-function setLayerHandler(fn) { const l = $('#layer'); l.onclick = fn; }
-function closeLayer() { sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
-let sheetReturn = null, sheetEnter = null;
+let layerAt = 0, sheetScroll = 0;
+function setLayerHandler(fn) {
+  const l = $('#layer'); layerAt = Date.now();
+  const sh = l.querySelector('.sheet'); if (sh) sh.addEventListener('scroll', () => { sheetScroll = Date.now(); }, { passive: true });
+  l.onclick = (e) => { if (Date.now() - layerAt < 400 || Date.now() - sheetScroll < 300) return; fn(e); };
+  if (!history.state || !history.state.layer) try { history.pushState({ layer: 1 }, ''); } catch (err) { /* ok */ }
+}
+function closeLayer(fromPop) { if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
+  sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
+let sheetReturn = null, sheetEnter = null, popIgnore = false;
+window.addEventListener('popstate', () => { if (popIgnore) { popIgnore = false; return; } if ($('#layer').innerHTML) { if (cookRedraw) { cookRedraw = null; unlockScreen(); } closeLayer(true); } });
 function focusSheet() { sheetReturn = document.activeElement; const f = $('#layer .sheet h3, #layer .cook'); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
 function openEdit(kind, id) {
   const h = H(); const it = (kind === 'ek' ? h.einkauf : h.vorrat).find((x) => x.id === id); if (!it) return;
@@ -1204,42 +1512,6 @@ function openSettings() {
   });
 }
 
-// ---------- Kochmodus ----------
-let wakeLock = null, cookRedraw = null;
-async function lockScreen() { try { if ('wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); if (cookRedraw) cookRedraw(); } } catch (e) { wakeLock = null; } }
-function openCook(dish) {
-  let i = 0, showZ = false, lastNav = 0; const steps = dish.schritte || [];
-  const draw = () => {
-    const last = i >= steps.length - 1;
-    $('#layer').innerHTML = '<div class="cook" role="dialog" aria-modal="true" aria-label="Kochmodus: ' + esc(dish.titel) + '">' +
-      '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(dish.titel) + '</div>' +
-      '<button class="btn line small" data-c="zut" aria-pressed="' + showZ + '">' + (showZ ? 'Schritte' : 'Zutaten') + '</button></div>' +
-      '<div class="prog" aria-hidden="true">' + steps.map((_, k) => '<i class="' + (k <= i ? 'on' : '') + '"></i>').join('') + '</div>' +
-      '<div class="body" aria-live="polite">' + (showZ
-        ? '<div class="zl">' + (dish.zutaten || []).map((z) => '<div><b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b><span>' + esc(fmtQty(z.menge, z.einheit)) + '</span></div>').join('') + '</div>'
-        : '<div class="num">Schritt ' + (i + 1) + ' von ' + steps.length + '</div><p class="step">' + esc(steps[i] || '') + '</p>' +
-          (i === 0 && dish.steamer ? '<div class="steamer" style="margin-top:20px"><div class="h">Steamer · Dämpfen 100 °C</div>' + dish.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : '')) + '</div>' +
-      '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' +
-      '<div class="nav"><button class="btn back" data-c="back" ' + (i === 0 ? 'disabled' : '') + '>Zurück</button>' +
-      (last ? '<button class="btn next" data-c="close">Schliessen</button>' : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
-  };
-  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; showZ = false; draw(); } };
-  const close = () => { cookRedraw = null; document.removeEventListener('keydown', key); closeLayer(); if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } };
-  const key = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
-  draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', key);
-  setLayerHandler((e) => {
-    const b = e.target.closest('[data-c]'); if (!b) return;
-    const c = b.dataset.c;
-    if (c === 'close') { if (b.classList.contains('next') && Date.now() - lastNav < 900) return; return close(); }
-    if (c === 'zut') { showZ = !showZ; draw(); }
-    if (c === 'next') go(1);
-    if (c === 'back') go(-1);
-  });
-  const layer = $('#layer'); let tx = 0, ty = 0;
-  layer.ontouchstart = (e) => { tx = e.touches[0].clientX; ty = e.touches[0].clientY; };
-  layer.ontouchend = (e) => { const dx = e.changedTouches[0].clientX - tx, dy = e.changedTouches[0].clientY - ty; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1); };
-}
-
 // ---------- Toast ----------
 let toastTimer = null;
 function toast(msg, undo) {
@@ -1269,14 +1541,25 @@ function onClick(e) {
   lastAct = now; lastKey = key;
   const a = b.dataset.act; const h = H();
   if (a === 'settings') return openSettings();
-  if (a === 'goday') { S.dayIdx = +b.dataset.i; render(); return; }
-  if (a === 'day') { S.dayIdx += +b.dataset.d; render(); return; }
-  if (a === 'openday') { S.dayIdx = +b.dataset.i; goTab('heute', -1); return; }
-  const date = dates()[S.dayIdx]; const dish = S.tab === 'heute' && date ? dishFor(h, date) : null;
-  if (a === 'cook' && dish) return openCook(dish);
-  if (a === 'gekocht' && dish) return gekocht(dish);
-  if (a === 'rate' && dish) { const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[ekey(dish.id)] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: ekey(dish.id), patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
-  if (a === 'zadd' && dish) { const z = dish.zutaten[+b.dataset.i]; if (!z || onList(h, z.name)) return; addEinkauf(z.name, z.menge ?? null, z.einheit || ''); toast(z.name + ' auf der Liste'); return; }
+  if (a === 'goday') { S.day = b.dataset.d; S.dayAuto = false; render(); return; }
+  if (a === 'day') { lastAct = now - 280; S.day = addDays(S.day || today(), +b.dataset.d); S.dayAuto = false; render(); return; }
+  if (a === 'today') { S.day = today(); S.dayAuto = true; render(); return; }
+  if (a === 'wk') { lastAct = now - 280; S.wk = addDays(S.wk || defaultWeek(), 7 * +b.dataset.d); render(); return; }
+  if (a === 'wktoday') { S.wk = defaultWeek(); render(); return; }
+  if (a === 'openday') return openDay(b.dataset.d);
+  if (a === 'pickfav') return openPicker(b.dataset.d, 'fav');
+  if (a === 'offen') return openMove(null, b.dataset.r);
+  if (a === 'view') { S.day = b.dataset.d; S.dayAuto = false; return goTab('heute', -1); }
+  if (a === 'fav') { const on = !isFav(h, b.dataset.r); commit([{ t: 'fav', rid: b.dataset.r, on }], on ? 'Bei den Lieblingen' : 'Aus den Lieblingen entfernt'); return; }
+  const date = S.day || today(); const dish = S.tab === 'heute' ? dishFor(h, date) : null;
+  if (a === 'cook' && dish) return openCook(date, dish);
+  if (a === 'gekocht' && dish) return gekocht(date, dish);
+  if (a === 'fehlend' && dish) return fehlendAufListe(date, dish);
+  if (a === 'pers' && dish) { lastAct = now - 280; const n = Math.max(1, Math.min(20, persFor(h, date, dish) + +b.dataset.d)); commit([{ t: 'pers', date, n: n === (dish.portionen || 3) ? null : n }]); return; }
+  if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
+  if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || onList(h, z.name)) return; let m = z.menge ?? null; const v = matchVorrat(h, z.name);
+    if (v && v.status !== 'leer' && v.menge != null && m != null && sameDim(v.einheit, z.einheit)) m = niceRound(fromBase(toBase(m, z.einheit)[0] - toBase(v.menge, v.einheit)[0], z.einheit), z.einheit);
+    addEinkauf(z.name, m, z.einheit || ''); toast(z.name + ' auf der Liste'); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
   if (a === 'ekdel') { const it = h.einkauf.find((x) => x.id === b.dataset.id); if (it) commit([{ t: 'ek.del', itemId: it.id }], it.name + ' gelöscht', [{ t: 'ek.put', item: clone(it) }]); return; }
   if (a === 'lieferung') return openLieferung();
@@ -1325,6 +1608,7 @@ function onTE(e) {
 function goTab(t, dir) {
   const a = document.activeElement; if (a && a.blur && a !== document.body) { flushText(); a.blur(); }
   S.dirtyRender = false; S.tab = t; ls.set('tab', t); ls.set('tabAt', Date.now()); $('#main').scrollTop = 0; render();
+  if (t === 'einkauf') lockScreen(); else if (!$('.cook')) unlockScreen();
   const v = $('#view'); if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) { v.classList.remove('in-l', 'in-r'); void v.offsetWidth; v.classList.add(dir > 0 ? 'in-r' : 'in-l'); }
 }
 function onHide() { flushBuying(); flushText(); if (demo()) ls.set('demoState', H()); }
@@ -1332,7 +1616,7 @@ function onHide() { flushBuying(); flushText(); if (demo()) ls.set('demoState', 
 // ---------- Start ----------
 const DEMO_VER = 3;
 function loadDemo() {
-  S.woche = clone(DEMO_WOCHE); S.wocheMissing = false;
+  S.woche = normWoche(clone(DEMO_WOCHE)); S.wocheMissing = false;
   const saved = ls.get('demoVer', 0) === DEMO_VER ? ls.get('demoState', null) : null; ls.set('demoVer', DEMO_VER);
   S.remote = { data: saved || demoHaushalt(), sha: null };
   S.pending = [];
@@ -1355,13 +1639,13 @@ function boot() {
   main.addEventListener('pointermove', wkMove);
   main.addEventListener('pointerup', wkUp);
   main.addEventListener('pointercancel', wkUp);
-  if (demo()) loadDemo(); else S.woche = ls.get('woche', null);
-  render();
+  if (demo()) loadDemo(); else S.woche = normWoche(ls.get('woche', null));
+  render(); if (S.tab === 'einkauf') { lockScreen(); document.addEventListener('pointerdown', () => { if (S.tab === 'einkauf' && !wakeLock) lockScreen(); }, { once: true }); }
   syncNow();
   setInterval(() => { if (document.visibilityState === 'visible' && !demo()) syncNow(); }, 30000);
   window.addEventListener('online', () => syncNow());
   window.addEventListener('pagehide', onHide);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHide(); else { if ($('.cook')) lockScreen(); syncNow(); } });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') onHide(); else { if ($('.cook') || S.tab === 'einkauf') lockScreen(); if (S.dayAuto !== false && S.day && S.day !== today()) { S.day = today(); render(); } syncNow(); } });
   if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.host)) navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 boot();
