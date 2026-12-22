@@ -38,6 +38,8 @@ h1, h2, h3, p { margin: 0; }
 .empty { text-align: center; color: var(--muted); padding: 28px 12px; }
 .errmsg { color: var(--bad); font-size: 15px; background: var(--bad-soft); border-radius: var(--r-s); padding: 8px 12px; }
 .linkbtn { color: var(--acc-text); font-weight: 600; text-decoration: underline; min-height: 44px; padding: 0 2px; }
+.linkbtn.bad { color: var(--bad); }
+a.linkbtn { display: inline-flex; align-items: center; }
 .linkbtn.left { align-self: flex-start; }
 .dish-title, .card .sub, .wk .c .t b, .dayb span, .sheet .muted b, .list .nm b, .shead h3 { overflow-wrap: break-word; hyphens: auto; }
 

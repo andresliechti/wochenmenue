@@ -55,6 +55,8 @@ h1, h2, h3, p { margin: 0; }
 .empty { text-align: center; color: var(--muted); padding: 28px 12px; }
 .errmsg { color: var(--bad); font-size: 15px; background: var(--bad-soft); border-radius: var(--r-s); padding: 8px 12px; }
 .linkbtn { color: var(--acc-text); font-weight: 600; text-decoration: underline; min-height: 44px; padding: 0 2px; }
+.linkbtn.bad { color: var(--bad); }
+a.linkbtn { display: inline-flex; align-items: center; }
 .linkbtn.left { align-self: flex-start; }
 .dish-title, .card .sub, .wk .c .t b, .dayb span, .sheet .muted b, .list .nm b, .shead h3 { overflow-wrap: break-word; hyphens: auto; }
 
@@ -608,7 +610,7 @@ const ICON = {
 };
 
 // ---------- Zustand ----------
-const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
+const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
 
 const S = {
   cfg: ls.get('cfg', { owner: 'andresliechti', repo: 'wochenmenue-daten', token: '' }),
@@ -626,7 +628,7 @@ function base() { if (!S.remote || !S.remote.data) return EMPTY(); return (S.rem
 // Daten von Claude oder alten Handys reparieren: fehlende Felder, fehlende/doppelte ids (für alle Handys gleich berechnet)
 function normHaus(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) d = {};
-  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, kauft: {}, mengen: {} };
+  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: {} };
   for (const k in def) { const v = d[k]; if (v == null || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(def[k])) d[k] = def[k]; }
   for (const k of ['tag', 'rez']) d.mengen[k] = objOf(d.mengen[k]); // angepasste Mengen: tag["datum|rezept"], rez[rezept]
   if (typeof d.wunsch !== 'string') d.wunsch = d.wunsch ? String(d.wunsch) : '';
@@ -772,6 +774,7 @@ function applyOp(h, op) {
       if (op.nb && e && e.gekocht) { applyDelta(vr(op.nb.itemId), op.nb.d, op.nb.e); e.abzug = (e.abzug || []).concat(clone(op.nb)); }
       break;
     }
+    case 'weg': for (const i of op.rids) { if (op.on) h.weg[i] = true; else delete h.weg[i]; } break; // gestrichene Rezepte: nur ausgeblendet
     case 'fav': h.fav[op.rid] = !!op.on; break;
     case 'ort': { const k = norm(op.name); h.lernen[k] = Object.assign({ n: op.name, c: 0 }, h.lernen[k] || {}, { ort: op.ort }); break; }
     case 'kochen': { // nur wenn noch nicht gekocht – sonst zieht ein zweites Handy nicht nochmals ab
@@ -839,7 +842,7 @@ function normRezept(r, id) { // kleine Formfehler von Claude dürfen nichts zum 
   r.titel = String(r.titel || id); r.portionen = Math.max(1, Math.round(+r.portionen || 3));
   r.zutaten = arrOf(r.zutaten).filter((z) => z && z.name).map((z) => Object.assign({}, z, { name: String(z.name), menge: z.menge == null || isNaN(+z.menge) ? null : +z.menge, einheit: z.einheit ? String(z.einheit) : '' }));
   r.schritte = arrOf(r.schritte).filter((s) => typeof s === 'string' || (s && typeof s.text === 'string'));
-  r.untertitel = r.untertitel ? String(r.untertitel) : ''; r.kat = arrOf(r.kat).map(String); r.art = ARTEN.includes(r.art) ? r.art : 'Weitere'; r.minuten = +r.minuten || null;
+  r.untertitel = r.untertitel ? String(r.untertitel) : ''; r.kat = arrOf(r.kat).map(String); r.art = ARTEN.includes(r.art) ? r.art : 'Weitere'; r.minuten = +r.minuten || null; r.saison = arrOf(r.saison).filter((m) => m >= 1 && m <= 12);
   r.hinweise = arrOf(r.hinweise).filter((x) => x && typeof x === 'object');
   r.steamer = arrOf(r.steamer).filter((s) => s != null).map((s) => (Array.isArray(s) ? s.map((x) => (x == null ? '' : String(x))) : ['', String(s)]));
   return r;
@@ -910,13 +913,14 @@ function stats(h) { // pro Rezept: beste Bewertung, zuletzt gekocht
   }
   return s;
 }
-function isFav(h, rid, st) { if (h.fav && h.fav[rid] !== undefined) return h.fav[rid]; return ((st || stats(h))[rid] || {}).sterne === 3; }
+function twins(id) { const t = norm(rez(id).titel); return Object.keys(S.woche.rezepte).filter((k) => norm(S.woche.rezepte[k].titel) === t); } // gleiche Gerichte aus verschiedenen Wochen
+function isFav(h, rid, st) { if (h.weg[rid]) return false; if (h.fav && h.fav[rid] !== undefined) return h.fav[rid]; return ((st || stats(h))[rid] || {}).sterne === 3; }
 function placedOn(h, rid, skip) { for (let i = -3; i < 60; i++) { const d = addDays(today(), i); if (d === skip) continue; const e = entryFor(h, d); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
 function offenList(h) {
   const ids = new Set(S.woche.offen || []);
   for (const [d, p] of Object.entries(S.woche.plan || {})) if (d >= addDays(today(), -3) && p && p.r) ids.add(p.r);
   const from = addDays(today(), -3); // früher gekochte Klassiker dürfen wieder auftauchen
-  return [...ids].filter((id) => rez(id) && !placedOn(h, id) && !Object.keys(h.eintraege).some((k) => k.slice(0, 10) >= from && k.endsWith('|' + id) && h.eintraege[k].gekocht));
+  return [...ids].filter((id) => rez(id) && !h.weg[id] && !placedOn(h, id) && !Object.keys(h.eintraege).some((k) => k.slice(0, 10) >= from && k.endsWith('|' + id) && h.eintraege[k].gekocht));
 }
 function rawKal(h, date) { return h.kal && h.kal[date] ? clone(h.kal[date]) : null; }
 function plain(e) { if (!e) return { t: 'leer' }; const x = clone(e); delete x.claude; return x; }
@@ -1094,7 +1098,8 @@ function renderHeute(h) {
     html += '<div class="card rate"><h2 class="sec">Bewertung</h2>' +
       '<div class="lab">Wie wars?</div>' + seg('sterne', [[1, '★', '1 Stern'], [2, '★★', '2 Sterne'], [3, '★★★', '3 Sterne – kommt zu den Lieblingen']], 'Sterne') +
       '<div class="lab">Kind hat gegessen</div>' + seg('kind', [['gut', 'alles', 'Kind hat alles gegessen'], ['teils', 'teils', 'Kind hat teilweise gegessen'], ['nicht', 'nichts', 'Kind hat nichts gegessen']], 'Kind') +
-      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(date, r.id)) + '" placeholder="z. B. weniger Salz, Menge war zu viel">' + esc(en.notiz || '') + '</textarea></div>';
+      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(date, r.id)) + '" placeholder="z. B. weniger Salz, Menge war zu viel">' + esc(en.notiz || '') + '</textarea>' +
+      '<button class="linkbtn left" data-act="weg">' + (h.weg[r.id] ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen') + '</button></div>';
   }
   $('#view').innerHTML = html;
 }
@@ -1224,27 +1229,30 @@ const KATS = [['alltag', '🍽️', 'Alle am Tisch', 'Was die ganze Familie mag'
   ['asien', '🥢', 'Wok & Nudelglück', 'Asiatisch, mild'], ['fiesta', '🌮', 'Fiesta', 'Mexiko bis Peru'], ['leicht', '🥗', 'Leicht & lebendig', 'Viel Gemüse, tut gut'], ['suppe', '🍲', 'Löffelglück', 'Suppen & Eintöpfe'],
   ['zwei', '🕯️', 'Kerzenlicht', 'Zu zweit, Kinder schlafen'], ['runde', '🎉', 'Grosse Runde', '3 bis 5 Familien']];
 const ARTEN = ['Pasta', 'Reis & Korn', 'Suppe & Topf', 'Kartoffeln', 'Käse', 'Gemüse & Ei', 'Fisch', 'Fleisch', 'Teig & Brot', 'Salate & Kaltes', 'Süss', 'Weitere'];
-const FILTER = [['fast', '≤ 20 Min', (x) => x.r.minuten && x.r.minuten <= 20], ['da', 'Fast alles da', (x) => x.fehlt.length <= 2], ['vegi', 'Vegi', (x) => x.r.vegi], ['fisch', 'Fisch', (x) => x.r.fisch],
+// Saison: Monate, in denen die Hauptzutat bei uns reif ist; leer = passt das ganze Jahr
+const saisonText = (m) => { const s = new Set(m); const a = m.find((x) => !s.has((x + 10) % 12 + 1)), z = m.find((x) => !s.has(x % 12 + 1)); return MON[a - 1].slice(0, 3) + '–' + MON[z - 1].slice(0, 3); };
+const FILTER = [['saison', 'Jetzt Saison', (x) => x.sais === 1], ['fast', '≤ 20 Min', (x) => x.r.minuten && x.r.minuten <= 20], ['da', 'Fast alles da', (x) => x.fehlt.length <= 2], ['vegi', 'Vegi', (x) => x.r.vegi], ['fisch', 'Fisch', (x) => x.r.fisch],
   ['rest', 'Gut für Reste', (x) => x.r.rest === true], ['frisch', 'Ohne Reste', (x) => x.r.rest === false]];
 function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss wählen
   const h = H(); const st = stats(h); const off = new Set(offenList(h)); const vm = new Map(h.vorrat.filter((v) => v.status !== 'leer').map((v) => [nkey(v.name), v]));
   const planned = {}; for (let i = -1; i < 30; i++) { const d = addDays(today(), i); const e = entryFor(h, d); if (e && e.t === 'r' && !planned[e.r]) planned[e.r] = d; }
   const hat = (z, f) => { const v = vm.get(nkey(z.name)) || (synonym(z.name) && vm.get(nkey(synonym(z.name)))); return v && (v.menge == null || z.menge == null || !sameDim(v.einheit, z.einheit) || toBase(v.menge, v.einheit)[0] >= toBase(z.menge * f, z.einheit)[0] - 1e-9); };
+  const monat = pd(date || today()).getMonth() + 1;
   const byT = new Map(); // gleicher Titel nur einmal: die eingeordnete, zuletzt gekochte Fassung
   for (const [id, r] of Object.entries(S.woche.rezepte)) {
-    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, defPers(r) / r.portionen)).map((z) => z.name) };
+    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), weg: !!h.weg[id], sais: !r.saison.length ? 0 : r.saison.includes(monat) ? 1 : -1, fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, defPers(r) / r.portionen)).map((z) => z.name) };
     const k = norm(r.titel), p = byT.get(k); const rang = (y) => (y.r.kat.length ? '1' : '0') + (y.s.last || '');
     if (p) { x.fav = p.fav = x.fav || p.fav; if ((p.s.sterne || 0) > (x.s.sterne || 0)) x.s = Object.assign({}, x.s, { sterne: p.s.sterne }); }
     if (!p || rang(x) >= rang(p)) byT.set(k, x);
   }
   const all = [...byT.values()].sort((a, b) => (b.fav - a.fav) || a.r.titel.localeCompare(b.r.titel, 'de'));
-  const inKat = { fav: (x) => x.fav, offen: (x) => off.has(x.id), alle: () => true }; for (const [k] of KATS) inKat[k] = (x) => x.r.kat.includes(k) && (k === 'zwei' || k === 'runde' || !x.r.kat.some((y) => y === 'zwei' || y === 'runde'));
-  const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch offen' : k === 'alle' ? 'Alle Rezepte' : KATS.find((y) => y[0] === k)[2];
+  const inKat = { fav: (x) => x.fav && !x.weg, offen: (x) => off.has(x.id), alle: (x) => !x.weg, weg: (x) => x.weg }; for (const [k] of KATS) inKat[k] = (x) => !x.weg && x.r.kat.includes(k) && (k === 'zwei' || k === 'runde' || !x.r.kat.some((y) => y === 'zwei' || y === 'runde'));
+  const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch offen' : k === 'alle' ? 'Alle Rezepte' : k === 'weg' ? 'Gestrichene' : KATS.find((y) => y[0] === k)[2];
   const titel = date ? 'Was gibts am ' + shortDate(date) + '?' : 'Rezepte'; const fs = new Set(); let g = null, q = '', y = 0;
   const row = (x) => '<button class="r rowbtn" data-x="show" data-r="' + esc(x.id) + '"><span class="nm pl"><b>' + (x.fav ? '<i class="hrt" aria-label="Liebling">♥</i> ' : '') + esc(x.r.titel) + '</b><span>' +
-    esc([x.r.zeit, planned[x.id] ? 'geplant ' + shortDate(planned[x.id]) : '', !x.fehlt.length ? 'alles da' : x.fehlt.length <= 2 ? 'fehlt ' + x.fehlt.join(', ') : x.r.untertitel].filter(Boolean).join(' · ')) + '</span></span></button>';
+    esc([x.r.zeit, x.sais === 1 ? 'jetzt Saison' : x.sais < 0 ? 'Saison ' + saisonText(x.r.saison) : '', planned[x.id] ? 'geplant ' + shortDate(planned[x.id]) : '', !x.fehlt.length ? 'alles da' : x.fehlt.length <= 2 ? 'fehlt ' + x.fehlt.join(', ') : x.r.untertitel].filter(Boolean).join(' · ')) + '</span></span></button>';
   const none = (t) => '<p class="empty">' + t + '</p>';
-  const results = () => { const ws = norm(q).split(' ').filter(Boolean); const find = (v) => all.filter((x) => { const t = ' ' + norm(x.r.titel + ' ' + x.r.untertitel + ' ' + x.r.zutaten.map((z) => z.name).join(' ')); return ws.every((w) => t.includes(v + w)); });
+  const results = () => { const ws = norm(q).split(' ').filter(Boolean); const find = (v) => all.filter((x) => { if (x.weg) return false; const t = ' ' + norm(x.r.titel + ' ' + x.r.untertitel + ' ' + x.r.zutaten.map((z) => z.name).join(' ')); return ws.every((w) => t.includes(v + w)); });
     let l = find(' '); if (!l.length) l = find(''); // zuerst Wortanfang: «Lauch» findet nicht «Knoblauch»
     return l.length ? '<div class="list">' + l.map(row).join('') + '</div>' : none('Nichts gefunden für «' + esc(q) + '».'); };
   const tile = (k, em, l, sub) => { const n = all.filter(inKat[k]).length; return n || k === 'fav' ? '<button class="tile" data-x="g" data-g="' + k + '"><i aria-hidden="true">' + em + '</i><b>' + l + '</b><span>' + sub + '</span></button>' : ''; };
@@ -1254,16 +1262,17 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     if (x === 'f') { const f = b.dataset.f; if (fs.has(f)) fs.delete(f); else { fs.add(f); if (f === 'rest') fs.delete('frisch'); if (f === 'frisch') fs.delete('rest'); } y = 0; return list(); }
     if (x === 'show') { y = $('#layer .sheet').scrollTop; return show(b.dataset.r); } };
   const home = () => {
-    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch offen', 'Geplant, nicht gekocht') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.length + ' Rezepte</button>';
+    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch offen', 'Geplant, nicht gekocht') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.filter(inKat.alle).length + ' Rezepte</button>' + (all.some(inKat.weg) ? '<button class="linkbtn" data-x="g" data-g="weg">Gestrichene (' + all.filter(inKat.weg).length + ')</button>' : '');
     sheet(titel, '<input class="txt" id="pkQ" placeholder="Gericht oder Zutat suchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search"><div id="pkB" class="pkb">' + (q.trim() ? results() : tiles()) + '</div>', act);
     $('#layer .sheet').classList.add('tall'); const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkB').innerHTML = q.trim() ? results() : tiles(); };
   };
   const list = () => {
     q = ''; const base = all.filter(inKat[g]); const l = base.filter((x) => FILTER.every(([k, , ok]) => !fs.has(k) || ok(x)));
     const chips = FILTER.filter(([k, , ok]) => fs.has(k) || base.some(ok)).map(([k, lab]) => '<button data-x="f" data-f="' + k + '" aria-pressed="' + fs.has(k) + '">' + lab + '</button>').join('');
-    const gr = ARTEN.map((a) => [a, l.filter((x) => x.r.art === a)]).filter((e) => e[1].length);
+    const jetzt = (x) => x.sais >= 0 || g === 'offen' || g === 'weg'; // ausserhalb der Saison: nicht versteckt, aber ganz unten
+    const gr = ARTEN.map((a) => [a, l.filter((x) => x.r.art === a && jetzt(x))]).concat([['Gerade nicht Saison', l.filter((x) => !jetzt(x))]]).filter((e) => e[1].length);
     sheet(name(g), '<div class="seg">' + chips + '</div><div class="pkb">' + (gr.length ? gr.map(([a, xs]) => '<div class="grp">' + a + '</div><div class="list">' + xs.map(row).join('') + '</div>').join('')
-      : none(base.length ? 'Kein Rezept passt zu allen Filtern.' : 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.')) + '</div>', act, home);
+      : none(base.length ? 'Kein Rezept passt zu allen Filtern.' : g === 'weg' ? 'Nichts gestrichen.' : 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.')) + '</div>', act, home);
     const s = $('#layer .sheet'); s.classList.add('tall'); s.scrollTop = y;
   };
   const show = (id) => {
@@ -1271,14 +1280,17 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     const zl = () => r.zutaten.map((z) => { const f = n / r.portionen; const m = z.menge == null ? null : f === 1 ? z.menge : niceRound(z.menge * f, z.einheit);
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
     const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
-    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
+    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : 'ganzes Jahr', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
       '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-x="n" data-d="-1" aria-label="weniger">−</button><span id="pvN">' + pl() + '</span><button data-x="n" data-d="1" aria-label="mehr">+</button></div></div>' +
       '<div class="ing" id="pvZ">' + zl() + '</div>' + steamerHtml(r) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
       '<button class="linkbtn" data-x="fav" aria-pressed="' + fav + '">' + (fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen') + '</button>' +
+      '<a class="linkbtn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(r.titel + ' Rezept') + '">Im Web vergleichen</a>' +
+      '<button class="linkbtn bad" data-x="weg">' + (H().weg[id] ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen') + '</button>' +
       '<div class="stick"><button class="btn primary" data-x="ok">' + (date ? 'Am ' + shortDate(date) + ' kochen' : 'Tag wählen') + '</button>' + (r.rest === true && !viele && date ? '<button class="btn line" data-x="dbl">Doppelt kochen, Rest am ' + shortDate(addDays(date, 1)) + '</button>' : '') + '</div>', (b) => {
       const x = b.dataset.x;
       if (x === 'back') return back();
       if (x === 'n') { n = Math.max(1, Math.min(30, n + +b.dataset.d * (viele ? 3 : 1))); $('#pvN').textContent = pl(); $('#pvZ').innerHTML = zl(); return; }
+      if (x === 'weg') { const on = !H().weg[id]; const rids = twins(id); const a = all.find((e) => e.id === id); if (a) a.weg = on; commit([{ t: 'weg', rids, on }]); b.textContent = on ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen'; return; }
       if (x === 'fav') { fav = !fav; const a = all.find((e) => e.id === id); if (a) a.fav = fav; commit([{ t: 'fav', rid: id, on: fav }]); b.textContent = fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen'; return; }
       const e = { t: 'r', r: id }; const k = x === 'dbl' ? n * 2 : n; if (k !== defPers(r)) e.n = Math.min(30, k);
       if (x === 'dbl') e.reste = 'doppelt → ' + WT[pd(addDays(date, 1)).getDay()] + ' Mittag';
@@ -1811,6 +1823,7 @@ function onClick(e) {
   if (a === 'offen') return openMove(null, b.dataset.r);
   if (a === 'fav') { const on = !isFav(h, b.dataset.r); commit([{ t: 'fav', rid: b.dataset.r, on }], on ? 'Bei den Lieblingen' : 'Aus den Lieblingen entfernt'); return; }
   const date = S.day || today(); const dish = S.tab === 'heute' ? dishFor(h, date) : null;
+  if (a === 'weg' && dish) { const on = !h.weg[dish.id], rids = twins(dish.id); commit([{ t: 'weg', rids, on }], on ? dish.titel + ' gestrichen – kommt nicht mehr' : dish.titel + ' wieder dabei', [{ t: 'weg', rids, on: !on }]); return; }
   if (a === 'cook' && dish) return openCook(date, dish);
   if (a === 'gekocht' && dish) return gekocht(date, dish);
   if (a === 'fehlend' && dish) return fehlendAufListe(date, dish);

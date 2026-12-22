@@ -49,4 +49,4 @@ const ICON = {
 };
 
 // ---------- Zustand ----------
-const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
+const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
