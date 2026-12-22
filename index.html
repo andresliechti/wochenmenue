@@ -207,8 +207,6 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .sugg button { min-height: 44px; padding: 0 14px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
 .sugg button.on { background: var(--acc-soft); color: var(--acc-text); border-color: transparent; }
 .sugg button svg { width: 16px; height: 16px; }
-#sgBelow { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
-#sgBelow .grp { margin-bottom: -6px; }
 .list { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .list .r { display: flex; align-items: center; min-height: 54px; border-top: 1px solid var(--line); }
 .list .r:first-child { border-top: 0; }
@@ -1307,29 +1305,13 @@ function addEinkauf(name, menge, einheit) {
   const item = { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) };
   commit([{ t: 'ek.add', item }], name + ' auf der Liste', [{ t: 'ek.del', itemId: item.id }]);
 }
-// Vorschläge unter der Liste: zuerst oft Gekauftes, dann das ganze Sortiment nach Abteilung. Reihenfolge bleibt fest,
-// bis man den Reiter neu öffnet – so rutscht kein Vorschlag unter dem Finger weg; Angetipptes bekommt ein Häkchen.
-let sg = null, sgN = 40;
-function buildSg(h) {
-  const oft = [], rest = []; const seen = new Set(h.einkauf.map((x) => nkey(x.name)));
-  const add = (arr, n) => { const k = nkey(n); if (!seen.has(k)) { seen.add(k); arr.push(n); } };
-  Object.values(h.lernen).filter((l) => l && l.n && (l.c || 0) > 0 && !UNSAUBER.test(l.n)).sort((a, b) => b.c - a.c).forEach((l) => add(oft, l.n));
-  const out = oft.map((n) => ['Oft gebraucht', n]);
-  for (const k of KAT_ORDER) { for (const c of KATALOG) if (c.k === k) add(rest, c.n); out.push(...rest.splice(0).map((n) => [k, n])); }
-  return out;
-}
+// Die zehn meistgebrauchten Artikel unter der Liste. Sie bleiben fest, bis man den Reiter neu öffnet –
+// so rutscht kein Vorschlag unter dem Finger weg; Angetipptes bekommt ein Häkchen.
+let sg = null;
 function sgHtml(h) {
-  if (!sg) { sg = buildSg(h); sgN = 40; }
-  let cur = null, out = '';
-  for (const [g, n] of sg.slice(0, sgN)) {
-    if (g !== cur) { out += (cur ? '</div>' : '') + '<div class="grp">' + esc(g) + '</div><div class="sugg">'; cur = g; }
-    const on = onList(h, n); out += '<button data-act="addsugg" data-n="' + esc(n) + '"' + (on ? ' class="on" aria-label="' + esc(n) + ' steht auf der Liste">' + ICON.check : '>') + esc(n) + '</button>';
-  }
-  return '<div id="sgBelow">' + out + (cur ? '</div>' : '') + '</div>';
-}
-function growSg() { // nahe am Ende: weitere Vorschläge anhängen
-  const m = $('#main'), box = $('#sgBelow'); if (!box || !sg || S.tab !== 'einkauf') return;
-  while (sgN < sg.length && m.scrollHeight - m.scrollTop - m.clientHeight < 500) { sgN += 40; const b = $('#sgBelow'); b.outerHTML = sgHtml(H()); }
+  if (!sg) sg = Object.values(h.lernen).filter((l) => l && l.n && l.c > 0 && !UNSAUBER.test(l.n) && !onList(h, l.n)).sort((a, b) => b.c - a.c).slice(0, 10).map((l) => l.n);
+  return '<div id="sgBelow" class="sugg">' + sg.map((n) => { const on = onList(h, n);
+    return '<button data-act="addsugg" data-n="' + esc(n) + '"' + (on ? ' class="on" aria-label="' + esc(n) + ' steht auf der Liste">' + ICON.check : '>') + esc(n) + '</button>'; }).join('') + '</div>';
 }
 // Kauf: erst in den Vorrat buchen (nur solange der Artikel noch auf der Liste ist), dann von der Liste nehmen.
 // Rückgängig nimmt genau das zurück, was gebucht wurde (h.kauft).
@@ -1537,7 +1519,6 @@ function renderListe(h, kind) {
   $('#listBody').innerHTML = isEk ? einkaufHtml(h) + (inp && inp.value.trim() ? '' : sgHtml(h)) : vorratHtml(h, $('#addInput').value);
   // Liste oben wächst: Vorschläge bleiben unter dem Finger stehen
   const nb = $('#sgBelow'); if (nb && y0 != null && m.scrollTop > 0 && y0 < m.scrollTop + m.clientHeight) { progScroll = Date.now(); m.scrollTop += nb.offsetTop - y0; }
-  growSg();
 }
 function einkaufHtml(h) {
   let html = '';
@@ -1865,7 +1846,7 @@ function boot() {
   document.addEventListener('focusout', onFocusOut);
   document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.rez')) ls.set('rezOpen', e.target.open); }, true);
   const main = $('#main');
-  main.addEventListener('scroll', () => { if (Date.now() - progScroll > 120) lastScroll = Date.now(); growSg(); if (press) { clearTimeout(press.t); press = null; } }, { passive: true });
+  main.addEventListener('scroll', () => { if (Date.now() - progScroll > 120) lastScroll = Date.now(); if (press) { clearTimeout(press.t); press = null; } }, { passive: true });
   main.addEventListener('touchstart', onTS, { passive: true });
   main.addEventListener('touchend', onTE, { passive: true });
   main.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });

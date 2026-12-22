@@ -190,8 +190,6 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .sugg button { min-height: 44px; padding: 0 14px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
 .sugg button.on { background: var(--acc-soft); color: var(--acc-text); border-color: transparent; }
 .sugg button svg { width: 16px; height: 16px; }
-#sgBelow { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
-#sgBelow .grp { margin-bottom: -6px; }
 .list { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .list .r { display: flex; align-items: center; min-height: 54px; border-top: 1px solid var(--line); }
 .list .r:first-child { border-top: 0; }
