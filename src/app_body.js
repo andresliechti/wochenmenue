@@ -148,7 +148,7 @@ function applyOp(h, op) {
       h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); break;
     }
     case 'pers': { // als Differenz: zwei Handys je +1 = +2
-      const basis = op.basis || 3; const n = op.d != null ? Math.max(1, Math.min(20, (+h.pers[op.date] || basis) + op.d)) : op.n;
+      const basis = op.basis || 3; const n = op.d != null ? Math.max(1, Math.min(30, (+h.pers[op.date] || basis) + op.d)) : op.n;
       if (n == null || n === basis) delete h.pers[op.date]; else h.pers[op.date] = n; break;
     }
     case 'menge': { // Menge einer Zutat: tag = nur dieses Mal, rez = immer. Nur, wenn sie noch so ist wie beim Antippen
@@ -227,6 +227,7 @@ function normRezept(r, id) { // kleine Formfehler von Claude dürfen nichts zum 
   r.titel = String(r.titel || id); r.portionen = Math.max(1, Math.round(+r.portionen || 3));
   r.zutaten = arrOf(r.zutaten).filter((z) => z && z.name).map((z) => Object.assign({}, z, { name: String(z.name), menge: z.menge == null || isNaN(+z.menge) ? null : +z.menge, einheit: z.einheit ? String(z.einheit) : '' }));
   r.schritte = arrOf(r.schritte).filter((s) => typeof s === 'string' || (s && typeof s.text === 'string'));
+  r.untertitel = r.untertitel ? String(r.untertitel) : ''; r.kat = arrOf(r.kat).map(String); r.art = ARTEN.includes(r.art) ? r.art : 'Weitere'; r.minuten = +r.minuten || null;
   r.hinweise = arrOf(r.hinweise).filter((x) => x && typeof x === 'object');
   r.steamer = arrOf(r.steamer).filter((s) => s != null).map((s) => (Array.isArray(s) ? s.map((x) => (x == null ? '' : String(x))) : ['', String(s)]));
   return r;
@@ -243,7 +244,7 @@ function normWoche(w) {
 }
 function rez(id) { const r = S.woche && S.woche.rezepte[id]; return r ? Object.assign({ id }, r) : null; }
 function claudeEntry(date) {
-  const p = (S.woche.plan || {})[date]; if (p && rez(p.r)) return { t: 'r', r: p.r, reste: p.reste || '', claude: true };
+  const p = (S.woche.plan || {})[date]; if (p && rez(p.r)) return { t: 'r', r: p.r, reste: p.reste || '', n: p.n, claude: true };
   const f = (S.woche.frei || {})[date]; if (f) return { t: 'aus', text: f, claude: true };
   return null;
 }
@@ -258,7 +259,10 @@ function entryFor(h, date) {
 function hidOf(date) { const c = claudeEntry(date); return c ? (c.r || c.text) : null; }
 function dishFor(h, date) { const e = entryFor(h, date); return e && e.t === 'r' ? rez(e.r) : null; }
 function ekey(date, rid) { return date + '|' + rid; }
-function persFor(h, date, r) { return Math.max(1, Math.min(20, Math.round(+h.pers[date] || +(r && r.portionen) || 3))); }
+// Üblich sind 3 Portionen; nur «Kerzenlicht» und «Grosse Runde» haben eigene. Beim Aussuchen Gewähltes (e.n) wandert mit dem Gericht.
+function defPers(r) { return r && r.kat && (r.kat.includes('zwei') || r.kat.includes('runde')) ? r.portionen : 3; }
+function planPers(h, date, r) { const e = r && entryFor(h, date); return (e && e.r === r.id && +e.n) || defPers(r); }
+function persFor(h, date, r) { return Math.max(1, Math.min(30, Math.round(+h.pers[date] || planPers(h, date, r)))); }
 function isCooked(h, date, rid) { return !!(h.eintraege[ekey(date, rid)] || {}).gekocht; }
 function niceRound(m, e) {
   if (e === 'g' || e === 'ml') return m >= 100 ? Math.round(m / 10) * 10 : Math.max(5, Math.round(m / 5) * 5);
@@ -310,7 +314,8 @@ function setDay(date, e, msg) {
   const before = entryFor(h, date);
   if (before && before.t === 'r' && isCooked(h, date, before.r)) { toast('Schon gekocht – zuerst «Gekocht» zurücknehmen'); return; }
   const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedOn(h, before.r, date) && !isCooked(h, date, before.r);
-  commit([{ t: 'kal', date, e: ne }], msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }]);
+  const alt = h.pers[date]; const neu = alt != null && ne && ne.t === 'r' && !(before && before.r === ne.r);
+  commit([{ t: 'kal', date, e: ne }].concat(neu ? [{ t: 'pers', date, n: null }] : []), msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }].concat(neu ? [{ t: 'pers', date, n: alt, basis: -1 }] : []));
 }
 function moveDay(from, to, silentSame) {
   if (from === to) return;
@@ -333,7 +338,7 @@ function entryTitle(e) {
 }
 function entryMeta(h, date, e) {
   if (!e) return 'antippen zum Planen';
-  if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = h.pers && h.pers[date]; if (p) bits.push(p + ' Portionen'); return bits.filter(Boolean).join(' · '); }
+  if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = persFor(h, date, r); if (p !== defPers(r) || p !== 3) bits.push(p + ' Portionen'); return bits.filter(Boolean).join(' · '); }
   if (e.t === 'wunsch') return 'Claude plant das bei der nächsten Planung';
   if (e.t === 'eigen') return 'eigenes Gericht';
   if (e.claude) return date < today() ? '' : 'antippen zum Planen';
@@ -437,7 +442,7 @@ function renderHeute(h) {
     const t = e ? entryTitle(e) : 'Noch nichts geplant';
     html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc(t) + '</div>' +
       (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
-      '<div class="row2">' + (!e || e.t === 'wunsch' || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Lieblinge</button>' : '') +
+      '<div class="row2">' + (!e || e.t === 'wunsch' || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + 'Rezept aussuchen</button>' : '') +
       '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
     if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
     $('#view').innerHTML = html; return;
@@ -495,7 +500,7 @@ function renderWoche(h) {
     '<button class="iconbtn" data-act="wk" data-d="1" aria-label="Nächste Woche">' + ICON.right + '</button></div>';
   html += '<div class="wk" id="wk">' + ds.map((d) => { const x = pd(d); return '<div class="d' + (d === today() ? ' today' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b></div>'; }).join('') +
     '<div class="cards" id="wkCards" style="grid-row: 1 / span 7">' + cardsHtml(h, S.wkSlots, ds) + '</div></div>' +
-    '<p class="muted center">Tippen = ändern · am Griff ziehen = verschieben</p>';
+    '<button class="btn line" data-act="pickfav" data-d="">' + ICON.book + ' Rezepte stöbern</button><p class="muted center">Tippen = ändern · am Griff ziehen = verschieben</p>';
   const off = offenList(h);
   if (off.length) html += '<div class="card"><h2 class="sec">Noch nicht eingeplant</h2><div class="sugg">' + off.map((id) => '<button data-act="offen" data-r="' + esc(id) + '">' + esc(rez(id).titel) + '</button>').join('') + '</div><p class="muted">Antippen und einen Tag wählen.</p></div>';
   html += '<div class="card"><label class="sec" for="wunsch" style="font-weight:700">Allgemeine Wünsche an Claude</label><textarea id="wunsch" placeholder="z. B. mal wieder Gschwellti mit Käse">' + esc(h.wunsch || '') + '</textarea></div>';
@@ -550,8 +555,9 @@ function wkUp(e) {
 }
 
 // ---------- Blätter für Tage ----------
-function sheet(title, body, handler) {
-  $('#layer').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="shead"><h3 id="shT">' + esc(title) + '</h3><button class="iconbtn" data-x="close" aria-label="Schliessen">' + ICON.x + '</button></div>' + body + '</div></div>';
+let layerBack = null; // Zurück-Pfeil und Zurück-Geste: eine Ebene zurück statt ganz schliessen
+function sheet(title, body, handler, back) {
+  $('#layer').innerHTML = '<div class="scrim"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="shead">' + (back ? '<button class="iconbtn" data-x="back" aria-label="Zurück">' + ICON.left + '</button>' : '') + '<h3 id="shT">' + esc(title) + '</h3><button class="iconbtn" data-x="close" aria-label="Schliessen">' + ICON.x + '</button></div>' + body + '</div></div>'; layerBack = back || null;
   focusSheet();
   setLayerHandler((ev) => {
     if (ev.target.classList.contains('scrim')) return closeLayer();
@@ -567,7 +573,7 @@ function openDay(date) {
   const view = e && e.t === 'r' && !(S.tab === 'heute' && (S.day || today()) === date) ? '<button class="btn primary" data-x="view">Ansehen</button>' : '';
   sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' + view +
     (done ? '<p class="muted">Schon gekocht. Zum Ändern zuerst «Gekocht» antippen und zurücknehmen.</p>'
-      : '<div class="grid2">' + btn('rezept', 'Rezept wählen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', 'Eigenes Gericht') + btn('aus', 'Auswärts') + btn('reste', 'Reste') +
+      : '<div class="grid2">' + btn('rezept', 'Rezept aussuchen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', 'Eigenes Gericht') + btn('aus', 'Auswärts') + btn('reste', 'Reste') +
         (!past && !(e && e.t === 'r') ? btn('wunsch', 'Wunsch an Claude') : '') +
         (e && !past && !(e.claude && e.t === 'aus') ? btn('move', 'Verschieben') : '') + (e ? btn('leer', 'Leeren') : '') + '</div>' +
         (h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : '')), (b) => {
@@ -590,55 +596,85 @@ function openText(date, t, title, ph, val) {
   sheetEnter = save; const l = $('#layer'); const inner = l.onclick; l.onclick = (ev) => { if (ev.target.classList.contains('scrim')) return save(); inner(ev); };
   setTimeout(() => { const i = $('#txIn'); if (i) i.focus(); }, 50);
 }
-function openMove(from, rid) {
+function openMove(from, rid, neu) {
   const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
   const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (fixedDay(h, d, e)) continue; uniq.push(d); }
   const title = rid ? rez(rid).titel : 'Verschieben';
   sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
     return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
     if (b.dataset.x !== 'to') return; closeLayer();
-    if (rid) setDay(b.dataset.d, { t: 'r', r: rid }, rez(rid).titel + ' am ' + shortDate(b.dataset.d));
+    if (rid) setDay(b.dataset.d, neu || { t: 'r', r: rid }, rez(rid).titel + ' am ' + shortDate(b.dataset.d));
     else moveDay(from, b.dataset.d);
   });
 }
-const GRUPPEN = [['offen', 'Noch offen'], ['fav', 'Lieblinge'], ['klassiker', 'Klassiker'], ['fest', 'Besondere Tage'], ['alle', 'Alle']];
-function openPicker(date, gruppe) {
-  const h = H(); const st = stats(h); const off = new Set(offenList(h));
-  let g = gruppe || (Object.keys(S.woche.rezepte).some((id) => isFav(h, id, st)) ? 'fav' : 'alle'), fast = false, q = '';
+// ---------- Rezepte aussuchen: Kacheln → Liste → Vorschau ----------
+const KATS = [['alltag', '🍽️', 'Alle am Tisch', 'Was die ganze Familie mag'], ['italien', '🍝', 'Bella Italia', 'Pasta, Risotto, Polenta'], ['meer', '🍋', 'Sonne & Meer', 'Griechisch bis provenzalisch'], ['schweiz', '🏔️', 'Hüttenzauber', 'Schweizer Lieblinge'],
+  ['asien', '🥢', 'Wok & Nudelglück', 'Asiatisch, mild'], ['fiesta', '🌮', 'Fiesta', 'Mexiko bis Peru'], ['leicht', '🥗', 'Leicht & lebendig', 'Viel Gemüse, tut gut'], ['suppe', '🍲', 'Löffelglück', 'Suppen & Eintöpfe'],
+  ['zwei', '🕯️', 'Kerzenlicht', 'Zu zweit, Kinder schlafen'], ['runde', '🎉', 'Grosse Runde', '3 bis 5 Familien']];
+const ARTEN = ['Pasta', 'Reis & Korn', 'Suppe & Topf', 'Kartoffeln', 'Käse', 'Gemüse & Ei', 'Fisch', 'Fleisch', 'Teig & Brot', 'Salate & Kaltes', 'Süss', 'Weitere'];
+const FILTER = [['fast', '≤ 20 Min', (x) => x.r.minuten && x.r.minuten <= 20], ['da', 'Fast alles da', (x) => x.fehlt.length <= 2], ['vegi', 'Vegi', (x) => x.r.vegi], ['fisch', 'Fisch', (x) => x.r.fisch],
+  ['rest', 'Gut für Reste', (x) => x.r.rest === true], ['frisch', 'Ohne Reste', (x) => x.r.rest === false]];
+function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss wählen
+  const h = H(); const st = stats(h); const off = new Set(offenList(h)); const vm = new Map(h.vorrat.filter((v) => v.status !== 'leer').map((v) => [nkey(v.name), v]));
   const planned = {}; for (let i = -1; i < 30; i++) { const d = addDays(today(), i); const e = entryFor(h, d); if (e && e.t === 'r' && !planned[e.r]) planned[e.r] = d; }
+  const hat = (z, f) => { const v = vm.get(nkey(z.name)) || (synonym(z.name) && vm.get(nkey(synonym(z.name)))); return v && (v.menge == null || z.menge == null || !sameDim(v.einheit, z.einheit) || toBase(v.menge, v.einheit)[0] >= toBase(z.menge * f, z.einheit)[0] - 1e-9); };
+  const byT = new Map(); // gleicher Titel nur einmal: die eingeordnete, zuletzt gekochte Fassung
+  for (const [id, r] of Object.entries(S.woche.rezepte)) {
+    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, defPers(r) / r.portionen)).map((z) => z.name) };
+    const k = norm(r.titel), p = byT.get(k); const rang = (y) => (y.r.kat.length ? '1' : '0') + (y.s.last || '');
+    if (p) { x.fav = p.fav = x.fav || p.fav; if ((p.s.sterne || 0) > (x.s.sterne || 0)) x.s = Object.assign({}, x.s, { sterne: p.s.sterne }); }
+    if (!p || rang(x) >= rang(p)) byT.set(k, x);
+  }
+  const all = [...byT.values()].sort((a, b) => (b.fav - a.fav) || a.r.titel.localeCompare(b.r.titel, 'de'));
+  const inKat = { fav: (x) => x.fav, offen: (x) => off.has(x.id), alle: () => true }; for (const [k] of KATS) inKat[k] = (x) => x.r.kat.includes(k) && (k === 'zwei' || k === 'runde' || !x.r.kat.some((y) => y === 'zwei' || y === 'runde'));
+  const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch offen' : k === 'alle' ? 'Alle Rezepte' : KATS.find((y) => y[0] === k)[2];
+  const titel = date ? 'Was gibts am ' + shortDate(date) + '?' : 'Rezepte'; const fs = new Set(); let g = null, q = '', y = 0;
+  const row = (x) => '<button class="r rowbtn" data-x="show" data-r="' + esc(x.id) + '"><span class="nm pl"><b>' + (x.fav ? '<i class="hrt" aria-label="Liebling">♥</i> ' : '') + esc(x.r.titel) + '</b><span>' +
+    esc([x.r.zeit, planned[x.id] ? 'geplant ' + shortDate(planned[x.id]) : '', !x.fehlt.length ? 'alles da' : x.fehlt.length <= 2 ? 'fehlt ' + x.fehlt.join(', ') : x.r.untertitel].filter(Boolean).join(' · ')) + '</span></span></button>';
+  const none = (t) => '<p class="empty">' + t + '</p>';
+  const results = () => { const ws = norm(q).split(' ').filter(Boolean); const find = (v) => all.filter((x) => { const t = ' ' + norm(x.r.titel + ' ' + x.r.untertitel + ' ' + x.r.zutaten.map((z) => z.name).join(' ')); return ws.every((w) => t.includes(v + w)); });
+    let l = find(' '); if (!l.length) l = find(''); // zuerst Wortanfang: «Lauch» findet nicht «Knoblauch»
+    return l.length ? '<div class="list">' + l.map(row).join('') + '</div>' : none('Nichts gefunden für «' + esc(q) + '».'); };
+  const tile = (k, em, l, sub) => { const n = all.filter(inKat[k]).length; return n || k === 'fav' ? '<button class="tile" data-x="g" data-g="' + k + '"><i aria-hidden="true">' + em + '</i><b>' + l + '</b><span>' + sub + '</span></button>' : ''; };
+  const act = (b) => { const x = b.dataset.x;
+    if (x === 'back') return home();
+    if (x === 'g') { g = b.dataset.g; fs.clear(); y = 0; return list(); }
+    if (x === 'f') { const f = b.dataset.f; if (fs.has(f)) fs.delete(f); else { fs.add(f); if (f === 'rest') fs.delete('frisch'); if (f === 'frisch') fs.delete('rest'); } y = 0; return list(); }
+    if (x === 'show') { y = $('#layer .sheet').scrollTop; return show(b.dataset.r); } };
+  const home = () => {
+    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch offen', 'Geplant, nicht gekocht') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.length + ' Rezepte</button>';
+    sheet(titel, '<input class="txt" id="pkQ" placeholder="Gericht oder Zutat suchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search"><div id="pkB" class="pkb">' + (q.trim() ? results() : tiles()) + '</div>', act);
+    $('#layer .sheet').classList.add('tall'); const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkB').innerHTML = q.trim() ? results() : tiles(); };
+  };
   const list = () => {
-    const seen = new Map(); const words = norm(q).split(' ').filter(Boolean);
-    for (const [id, r] of Object.entries(S.woche.rezepte)) {
-      if (!words.length) {
-        if (g === 'offen' && !off.has(id)) continue;
-        if (g === 'fav' && !isFav(h, id, st)) continue;
-        if ((g === 'klassiker' || g === 'fest') && r.gruppe !== g) continue;
-      } else if (!words.every((w) => norm(r.titel + ' ' + (r.untertitel || '')).includes(w))) continue;
-      if (fast && !(r.minuten && r.minuten <= 20)) continue;
-      const key = norm(r.titel); const x = st[id] || {};
-      const prev = seen.get(key); if (prev && (prev.x.last || '') >= (x.last || '')) continue;
-      seen.set(key, { id, r, x });
-    }
-    return [...seen.values()].sort((a, b) => (isFav(h, b.id, st) - isFav(h, a.id, st)) || a.r.titel.localeCompare(b.r.titel, 'de'));
+    q = ''; const base = all.filter(inKat[g]); const l = base.filter((x) => FILTER.every(([k, , ok]) => !fs.has(k) || ok(x)));
+    const chips = FILTER.filter(([k, , ok]) => fs.has(k) || base.some(ok)).map(([k, lab]) => '<button data-x="f" data-f="' + k + '" aria-pressed="' + fs.has(k) + '">' + lab + '</button>').join('');
+    const gr = ARTEN.map((a) => [a, l.filter((x) => x.r.art === a)]).filter((e) => e[1].length);
+    sheet(name(g), '<div class="seg">' + chips + '</div><div class="pkb">' + (gr.length ? gr.map(([a, xs]) => '<div class="grp">' + a + '</div><div class="list">' + xs.map(row).join('') + '</div>').join('')
+      : none(base.length ? 'Kein Rezept passt zu allen Filtern.' : 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.')) + '</div>', act, home);
+    const s = $('#layer .sheet'); s.classList.add('tall'); s.scrollTop = y;
   };
-  const dm = (d) => { const x = pd(d); return x.getDate() + '.' + (x.getMonth() + 1) + '.'; };
-  const listHtml = () => { const items = list();
-    return items.length ? items.map(({ id, r, x }) => '<button class="r rowbtn" data-x="pick" data-r="' + esc(id) + '"><span class="nm pl"><b>' + esc(r.titel) + '</b><span>' +
-      esc([r.zeit, x.sterne ? '★'.repeat(x.sterne) : '', planned[id] ? 'geplant ' + shortDate(planned[id]) : x.last ? 'zuletzt ' + dm(x.last) : ''].filter(Boolean).join(' · ')) + '</span></span></button>').join('')
-      : '<p class="empty">' + (q ? 'Nichts gefunden für «' + esc(q) + '».' : g === 'fav' ? 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.' : fast ? 'Nichts unter 20 Minuten in dieser Gruppe – «Alle» probieren.' : 'Nichts gefunden.') + '</p>'; };
-  const draw = () => {
-    sheet('Rezept für ' + shortDate(date), '<div class="seg">' + GRUPPEN.filter(([k]) => k !== 'offen' || off.size).map(([k, l]) => '<button data-x="g" data-g="' + k + '" aria-pressed="' + (g === k && !q) + '">' + l + (k === 'offen' ? ' (' + off.size + ')' : '') + '</button>').join('') +
-      '<button data-x="fast" aria-pressed="' + fast + '">≤ 20 Min</button></div>' +
-      '<input class="txt" id="pkQ" placeholder="Alle Rezepte durchsuchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search">' +
-      '<div class="list" id="pkList">' + listHtml() + '</div>', (b) => {
+  const show = (id) => {
+    const r = rez(id); const viele = r.kat.includes('runde'); let n = defPers(r), fav = (all.find((x) => x.id === id) || {}).fav; const back = () => (g ? list() : home());
+    const zl = () => r.zutaten.map((z) => { const f = n / r.portionen; const m = z.menge == null ? null : f === 1 ? z.menge : niceRound(z.menge * f, z.einheit);
+      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
+    const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
+    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
+      '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-x="n" data-d="-1" aria-label="weniger">−</button><span id="pvN">' + pl() + '</span><button data-x="n" data-d="1" aria-label="mehr">+</button></div></div>' +
+      '<div class="ing" id="pvZ">' + zl() + '</div>' + steamerHtml(r) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
+      '<button class="linkbtn" data-x="fav" aria-pressed="' + fav + '">' + (fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen') + '</button>' +
+      '<div class="stick"><button class="btn primary" data-x="ok">' + (date ? 'Am ' + shortDate(date) + ' kochen' : 'Tag wählen') + '</button>' + (r.rest === true && !viele && date ? '<button class="btn line" data-x="dbl">Doppelt kochen, Rest am ' + shortDate(addDays(date, 1)) + '</button>' : '') + '</div>', (b) => {
       const x = b.dataset.x;
-      if (x === 'g') { g = b.dataset.g; q = ''; draw(); }
-      if (x === 'fast') { fast = !fast; draw(); }
-      if (x === 'pick') { closeLayer(); setDay(date, { t: 'r', r: b.dataset.r }, rez(b.dataset.r).titel + ' am ' + shortDate(date)); }
-    });
-    const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkList').innerHTML = listHtml(); };
+      if (x === 'back') return back();
+      if (x === 'n') { n = Math.max(1, Math.min(30, n + +b.dataset.d * (viele ? 3 : 1))); $('#pvN').textContent = pl(); $('#pvZ').innerHTML = zl(); return; }
+      if (x === 'fav') { fav = !fav; const a = all.find((e) => e.id === id); if (a) a.fav = fav; commit([{ t: 'fav', rid: id, on: fav }]); b.textContent = fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen'; return; }
+      const e = { t: 'r', r: id }; const k = x === 'dbl' ? n * 2 : n; if (k !== defPers(r)) e.n = Math.min(30, k);
+      if (x === 'dbl') e.reste = 'doppelt → ' + WT[pd(addDays(date, 1)).getDay()] + ' Mittag';
+      closeLayer(); if (!date) return openMove(null, id, e); setDay(date, e, r.titel + ' am ' + shortDate(date));
+    }, back);
+    $('#layer .sheet').classList.add('tall');
   };
-  draw();
+  if (start) { g = start; list(); } else home();
 }
 
 // ---------- Kochmodus ----------
@@ -1015,10 +1051,10 @@ function setLayerHandler(fn) {
   if (!history.state || !history.state.layer) try { history.pushState({ layer: 1 }, ''); } catch (err) { /* ok */ }
 }
 function closeLayer(fromPop) { if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
-  if (cookKey) { document.removeEventListener('keydown', cookKey); cookKey = null; } cookRedraw = null; lieferRedraw = null;
+  if (cookKey) { document.removeEventListener('keydown', cookKey); cookKey = null; } cookRedraw = null; lieferRedraw = null; layerBack = null;
   sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
 let sheetReturn = null, sheetEnter = null, popIgnore = false;
-window.addEventListener('popstate', () => { if (popIgnore) { popIgnore = false; return; } if ($('#layer').innerHTML) { const wasCook = !!$('.cook'); closeLayer(true); if (wasCook && S.tab !== 'einkauf') unlockScreen(); } });
+window.addEventListener('popstate', () => { if (popIgnore) { popIgnore = false; return; } if (layerBack) { const f = layerBack; layerBack = null; f(); return; } if ($('#layer').innerHTML) { const wasCook = !!$('.cook'); closeLayer(true); if (wasCook && S.tab !== 'einkauf') unlockScreen(); } });
 function focusSheet() { sheetReturn = document.activeElement; const f = $('#layer .sheet h3, #layer .cook'); if (f) { f.tabIndex = -1; f.focus({ preventScroll: true }); } }
 function openEdit(kind, id) {
   if (kind === 'ek' && buying.has(id)) { buying.delete(id); render(); } // Bearbeiten statt kaufen
@@ -1159,14 +1195,14 @@ function onClick(e) {
   if (a === 'wk') { lastAct = now - 280; S.wk = addDays(S.wk || defaultWeek(), 7 * +b.dataset.d); render(); return; }
   if (a === 'wktoday') { S.wk = defaultWeek(); render(); return; }
   if (a === 'openday') return openDay(b.dataset.d);
-  if (a === 'pickfav') return openPicker(b.dataset.d, 'fav');
+  if (a === 'pickfav') return openPicker(b.dataset.d || null);
   if (a === 'offen') return openMove(null, b.dataset.r);
   if (a === 'fav') { const on = !isFav(h, b.dataset.r); commit([{ t: 'fav', rid: b.dataset.r, on }], on ? 'Bei den Lieblingen' : 'Aus den Lieblingen entfernt'); return; }
   const date = S.day || today(); const dish = S.tab === 'heute' ? dishFor(h, date) : null;
   if (a === 'cook' && dish) return openCook(date, dish);
   if (a === 'gekocht' && dish) return gekocht(date, dish);
   if (a === 'fehlend' && dish) return fehlendAufListe(date, dish);
-  if (a === 'pers' && dish) { lastAct = now - 280; commit([{ t: 'pers', date, d: +b.dataset.d, basis: dish.portionen }]); return; }
+  if (a === 'pers' && dish) { lastAct = now - 280; commit([{ t: 'pers', date, d: +b.dataset.d, basis: planPers(h, date, dish) }]); return; }
   if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
   if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || onList(h, z.name)) return; commit([bedarfOp(h, z, ekey(date, dish.id))], z.name + ' auf der Liste'); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
