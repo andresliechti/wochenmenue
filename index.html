@@ -146,6 +146,8 @@ h2.sec small { font-size: 13px; font-weight: 500; color: var(--muted); }
 .ing .nm b { font-weight: 500; }
 .ing .nm span { display: block; font-size: 13px; color: var(--muted); }
 .ing .qty { font-size: 15px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+button.qty { min-height: 44px; min-width: 44px; padding: 0 8px; border-radius: 9px; background: var(--soft); }
+.ing .qty.ang, .cook .zl .ang { color: var(--acc-text); font-weight: 600; }
 .ing .ok { color: var(--acc); width: 32px; display: grid; place-items: center; }
 .st { font-size: 13px; font-weight: 600; border-radius: 8px; padding: 6px 10px; white-space: nowrap; min-height: 32px; display: inline-flex; align-items: center; justify-content: center; }
 .st.stb { min-height: 44px; padding: 0 12px; }
@@ -201,10 +203,12 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .add input { flex: 1; border: 0; outline: none; background: transparent; font-size: 17px; height: 100%; min-width: 0; }
 .add .go { height: 44px; min-width: 60px; padding: 0 14px; border-radius: var(--r-s); background: var(--acc); color: var(--acc-ink); font-weight: 600; }
 .sugg { display: flex; gap: 8px; flex-wrap: wrap; }
-#sugg { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
-#sugg::-webkit-scrollbar { display: none; }
 #sugg:empty { display: none; }
-.sugg button { min-height: 44px; padding: 0 14px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); font-size: 15px; flex-shrink: 0; white-space: nowrap; }
+.sugg button { min-height: 44px; padding: 0 14px; border-radius: var(--r-s); border: 1px solid var(--line); background: var(--card); font-size: 15px; display: inline-flex; align-items: center; gap: 6px; }
+.sugg button.on { background: var(--acc-soft); color: var(--acc-text); border-color: transparent; }
+.sugg button svg { width: 16px; height: 16px; }
+#sgBelow { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+#sgBelow .grp { margin-bottom: -6px; }
 .list { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
 .list .r { display: flex; align-items: center; min-height: 54px; border-top: 1px solid var(--line); }
 .list .r:first-child { border-top: 0; }
@@ -272,12 +276,17 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .cook .num { font-size: 15px; color: var(--muted); font-weight: 600; margin-bottom: -6px; }
 .cook .zl { display: flex; flex-direction: column; gap: 8px; font-size: 19px; }
 .cook .zl div { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.cook .zl > button { display: flex; justify-content: space-between; align-items: center; gap: 12px; text-align: left; min-height: 44px; border-bottom: 1px solid var(--line); }
+.cook .zl .off { align-items: center; }
+.cook .zl .stepper { padding: 0; }
+.cook .zl .stepper button { background: var(--card); }
+.cook .zl .stepper > span { min-width: 70px; color: var(--ink); }
 .cook .zl b { font-weight: 500; }
 .cook .zl small { color: var(--muted); font-weight: 400; }
 .cook .zl span { color: var(--muted); white-space: nowrap; }
 .cook .step-z { background: var(--acc-soft); border-radius: var(--r-m); padding: 12px 14px; font-size: 18px; }
-.cook .step-z div { border-bottom-color: rgba(127,127,127,.25); }
-.cook .step-z div:last-child { border-bottom: 0; padding-bottom: 0; }
+.cook .step-z > * { border-bottom-color: rgba(127,127,127,.25); }
+.cook .step-z > :last-child { border-bottom: 0; padding-bottom: 0; }
 .cook .wl { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .cook .nav { display: grid; grid-template-columns: 1fr 2fr; gap: 12px; margin-top: 10px; }
 .cook .nav .btn { height: 64px; font-size: 19px; }
@@ -590,7 +599,7 @@ const ICON = {
 };
 
 // ---------- Zustand ----------
-const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, kauft: {} });
+const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
 
 const S = {
   cfg: ls.get('cfg', { owner: 'andresliechti', repo: 'wochenmenue-daten', token: '' }),
@@ -608,8 +617,9 @@ function base() { if (!S.remote || !S.remote.data) return EMPTY(); return (S.rem
 // Daten von Claude oder alten Handys reparieren: fehlende Felder, fehlende/doppelte ids (für alle Handys gleich berechnet)
 function normHaus(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) d = {};
-  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, kauft: {} };
+  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, kauft: {}, mengen: {} };
   for (const k in def) { const v = d[k]; if (v == null || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(def[k])) d[k] = def[k]; }
+  for (const k of ['tag', 'rez']) d.mengen[k] = objOf(d.mengen[k]); // angepasste Mengen: tag["datum|rezept"], rez[rezept]
   if (typeof d.wunsch !== 'string') d.wunsch = d.wunsch ? String(d.wunsch) : '';
   for (const k in d.eintraege) { const e = d.eintraege[k]; if (!e || typeof e !== 'object') delete d.eintraege[k]; else if (e.sterne != null) e.sterne = Math.max(0, Math.min(3, Math.round(+e.sterne) || 0)); }
   for (const k in d.kal) { const e = d.kal[k]; if (!e || typeof e !== 'object' || !/^(r|eigen|aus|wunsch|leer)$/.test(e.t)) delete d.kal[k]; }
@@ -744,18 +754,31 @@ function applyOp(h, op) {
       const basis = op.basis || 3; const n = op.d != null ? Math.max(1, Math.min(20, (+h.pers[op.date] || basis) + op.d)) : op.n;
       if (n == null || n === basis) delete h.pers[op.date]; else h.pers[op.date] = n; break;
     }
+    case 'menge': { // Menge einer Zutat: tag = nur dieses Mal, rez = immer. Nur, wenn sie noch so ist wie beim Antippen
+      const T = h.mengen.tag, R = h.mengen.rez; const cur = [(T[op.key] || {})[op.zk] ?? null, (R[op.rid] || {})[op.zk] ?? null];
+      if (JSON.stringify(cur) !== op.vor) return false;
+      const put = (o, k, v) => { if (v == null) { if (o[k]) { delete o[k][op.zk]; if (!Object.keys(o[k]).length) delete o[k]; } } else (o[k] || (o[k] = {}))[op.zk] = clone(v); };
+      put(T, op.key, op.tag); put(R, op.rid, op.rez);
+      const e = h.eintraege[op.key]; // schon gekocht: Vorrat um die Differenz berichtigen
+      if (op.nb && e && e.gekocht) { applyDelta(vr(op.nb.itemId), op.nb.d, op.nb.e); e.abzug = (e.abzug || []).concat(clone(op.nb)); }
+      break;
+    }
     case 'fav': h.fav[op.rid] = !!op.on; break;
     case 'ort': { const k = norm(op.name); h.lernen[k] = Object.assign({ n: op.name, c: 0 }, h.lernen[k] || {}, { ort: op.ort }); break; }
     case 'kochen': { // nur wenn noch nicht gekocht – sonst zieht ein zweites Handy nicht nochmals ab
       const e = h.eintraege[op.key] || {}; if (e.gekocht) return false;
       const abzug = clone(op.abzug);
-      for (const d of abzug) { const it = vr(d.itemId); if (!it) continue; if (d.leer) { d.vorher = { menge: it.menge, status: it.status, einheit: it.einheit }; it.menge = null; it.status = 'leer'; } else applyDelta(it, d.d, d.e); }
+      for (const d of abzug) { const it = vr(d.itemId); if (!it) continue; d.n = it.name; d.o = it.ort; if (d.leer) { d.vorher = { menge: it.menge, status: it.status, einheit: it.einheit }; it.menge = null; it.status = 'leer'; } else applyDelta(it, d.d, d.e); }
       h.eintraege[op.key] = Object.assign({}, e, { gekocht: true, am: op.am, abzug, kid: op.id }); break;
     }
     case 'ungekocht': {
       const e = h.eintraege[op.key] || {}; if (!e.gekocht) break;
       if (op.ref && e.kid !== op.ref) return false; // Rückgängig nur fürs eigene Kochen, nie das des anderen Handys
-      for (const d of e.abzug || []) { const it = vr(d.itemId); if (!it) continue; if (d.leer) { if (it.status === 'leer' && d.vorher) Object.assign(it, d.vorher); } else applyDelta(it, -d.d, d.e); }
+      for (const d of e.abzug || []) {
+        let it = vr(d.itemId) || (d.n && findByName(h.vorrat, d.n));
+        if (!it) { if (!d.n) continue; it = { id: d.itemId, name: d.n, ort: d.o, menge: null, einheit: '', status: 'leer', seit: today() }; h.vorrat.push(it); }
+        if (d.leer) { if (it.status === 'leer' && d.vorher) Object.assign(it, d.vorher); } else applyDelta(it, -d.d, d.e);
+      }
       h.eintraege[op.key] = Object.assign({}, e, { gekocht: false, abzug: null }); break;
     }
   }
@@ -787,6 +810,7 @@ function matchVorrat(h, name) { name = String(name).split(':')[0]; return findBy
 function onList(h, name) { return h.einkauf.some((x) => same(x.name, name) || (synonym(name) && same(x.name, synonym(name)))); }
 function zStatus(h, z) {
   if (z.immer) return 'immer';
+  if (z.menge === 0) return 'weg';
   const v = matchVorrat(h, z.name);
   let s;
   if (!v || v.status === 'leer') s = 'fehlt';
@@ -846,9 +870,16 @@ function niceRound(m, e) {
   if (e === 'EL' || e === 'TL') return Math.max(0.5, Math.round(m * 2) / 2);
   return Math.max(1, Math.ceil(m - 0.15)); // Stück, Packungen, Gläser, Scheiben, Portionen: ganze Zahlen
 }
+// Zutaten für diesen Tag: auf die Portionen umgerechnet, eigene Mengen der Familie gehen vor (nur dieses Mal > immer > Rezept)
 function zutatenFor(h, date, r) {
-  const f = persFor(h, date, r) / (r.portionen || 3);
-  return (r.zutaten || []).map((z) => (z.menge == null || f === 1 ? z : Object.assign({}, z, { menge: niceRound(z.menge * f, z.einheit) })));
+  const n = persFor(h, date, r); const T = h.mengen.tag[ekey(date, r.id)] || {}, R = h.mengen.rez[r.id] || {}; const seen = {};
+  const scale = (m, p, e) => (m === 0 || n === p ? m : niceRound(m * n / p, e));
+  return r.zutaten.map((z) => {
+    const k0 = nkey(z.name); seen[k0] = (seen[k0] || 0) + 1; const zk = seen[k0] > 1 ? k0 + '#' + seen[k0] : k0;
+    const o = z.immer ? null : T[zk] || R[zk];
+    if (o) return Object.assign({}, z, { zk, menge: scale(o.m, o.p, o.e), einheit: o.e, ganz: false, ang: T[zk] ? 'tag' : 'rez' });
+    return Object.assign({}, z, { zk, menge: z.menge == null ? null : scale(z.menge, r.portionen, z.einheit) });
+  });
 }
 function addDays(date, n) { const d = pd(date); d.setDate(d.getDate() + n); return iso(d); }
 function weekStart(date) { const d = pd(date); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); }
@@ -889,9 +920,11 @@ function moveDay(from, to, silentSame) {
   const h = H(); const a = entryFor(h, from), b = entryFor(h, to);
   if (fixedDay(h, from, a) || fixedDay(h, to, b)) { toast('Gekochte und vergangene Tage bleiben, wie sie sind'); return; }
   const na = plain(a); if (na.t === 'r') na.moved = true; na.hid = hidOf(to);
-  const nb = b ? plain(b) : { t: 'leer' }; if (nb.t === 'r') nb.moved = true; nb.hid = hidOf(from);
-  if (nb.t === 'leer' && nb.hid == null) nb.t = '_del';
-  commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb }], 'Verschoben auf ' + shortDate(to) + (b ? ' (getauscht)' : ''),
+  // Ein Hinweis von Claude («Ferien …») wandert nicht mit: der alte Tag wird frei bzw. zeigt wieder seinen eigenen Hinweis
+  const note = b && b.claude && b.t === 'aus'; const src = claudeEntry(from);
+  const nb = b && !note ? plain(b) : { t: 'leer' }; if (nb.t === 'r') nb.moved = true; nb.hid = hidOf(from);
+  if (nb.t === 'leer' && (!src || src.t === 'aus')) nb.t = '_del';
+  commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb }], 'Verschoben auf ' + shortDate(to) + (b && !note ? ' (getauscht)' : ''),
     [{ t: 'kals', set: [{ date: to, e: rawKal(h, to), nur: JSON.stringify(na) }, { date: from, e: rawKal(h, from), nur: nb.t === '_del' ? 'null' : JSON.stringify(nb) }] }]);
 }
 function sig(e) { return e ? (e.t + ':' + (e.r || e.text || '')) : ''; }
@@ -906,6 +939,7 @@ function entryMeta(h, date, e) {
   if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = h.pers && h.pers[date]; if (p) bits.push(p + ' Portionen'); return bits.filter(Boolean).join(' · '); }
   if (e.t === 'wunsch') return 'Claude plant das bei der nächsten Planung';
   if (e.t === 'eigen') return 'eigenes Gericht';
+  if (e.claude) return date < today() ? '' : 'antippen zum Planen';
   return e.t === 'aus' ? 'kein Kochen' : '';
 }
 function mittagFor(h, date) { const m = (S.woche.mittag || {})[date]; if (!m) return ''; const y = addDays(date, -1); return (h.kal && h.kal[y]) || (h.kal && h.kal[date] && h.kal[date].t !== 'r') ? '' : m; }
@@ -925,7 +959,7 @@ function gekocht(date, r) {
   }
   const abzug = []; const work = clone(h);
   for (const z of zutatenFor(h, date, r)) {
-    if (z.immer) continue;
+    if (z.immer || z.menge === 0) continue;
     const v = matchVorrat(work, z.name); if (!v || v.status === 'leer') continue;
     if (z.ganz) { abzug.push({ itemId: v.id, leer: true }); v.status = 'leer'; v.menge = null; continue; }
     if (v.menge != null && z.menge != null && sameDim(v.einheit, z.einheit)) {
@@ -936,6 +970,47 @@ function gekocht(date, r) {
   const n = new Set(abzug.map((d) => d.itemId)).size;
   const kid = uid();
   commit([{ id: kid, t: 'kochen', key, am: today(), abzug }], n ? 'Gekocht · Vorrat angepasst' : 'Als gekocht markiert', [{ t: 'ungekocht', key, ref: kid }]);
+}
+// Schrittweite beim Anpassen einer Menge
+function mStep(m, e, dir) {
+  if (e === 'g' || e === 'ml') return m < 100 || (m === 100 && dir < 0) ? 10 : 50;
+  if (e === 'kg' || e === 'l') return 0.1;
+  if (e === 'dl' || e === 'EL' || e === 'TL') return 0.5;
+  return m < 1 || (m === 1 && dir < 0) ? 0.5 : 1;
+}
+function mengeOp(h, date, r, z, m, e, immer) { // m = null: wieder wie im Rezept
+  const key = ekey(date, r.id); const T = (h.mengen.tag[key] || {})[z.zk] ?? null, R = (h.mengen.rez[r.id] || {})[z.zk] ?? null;
+  const v = m == null ? null : { m: r3(m), e: e || '', p: persFor(h, date, r) };
+  const op = { t: 'menge', key, rid: r.id, zk: z.zk, vor: JSON.stringify([T, R]), tag: m == null || immer ? null : v, rez: m == null ? null : immer ? v : R };
+  const un = Object.assign({}, op, { vor: JSON.stringify([op.tag, op.rez]), tag: T, rez: R });
+  const en = h.eintraege[key];
+  if (en && en.gekocht && z.menge != null && !z.ganz) { // nach dem Kochen berichtigt: Vorrat nachbuchen
+    const it = matchVorrat(h, z.name); const ab = it ? (en.abzug || []).filter((d) => d.itemId === it.id && !d.leer) : [];
+    const w = clone(h); applyOp(w, clone(op)); const nz = zutatenFor(w, date, r).find((x) => x.zk === z.zk);
+    if (ab.length && nz.menge != null && sameDim(ab[0].e, nz.einheit) && sameDim(z.einheit, nz.einheit)) {
+      const weg = -ab.reduce((s, d) => s + toBase(d.d, d.e)[0], 0); const alt = Math.min(weg, toBase(z.menge, z.einheit)[0]);
+      let mehr = toBase(nz.menge, nz.einheit)[0] - alt; mehr = Math.min(mehr, it.menge != null ? toBase(it.menge, it.einheit)[0] : 0);
+      const d = -r3(fromBase(mehr, ab[0].e)); if (d) { op.nb = { itemId: it.id, d, e: ab[0].e, n: it.name, o: it.ort }; un.nb = Object.assign({}, op.nb, { d: -d }); }
+    }
+  }
+  return [op, un];
+}
+function openMenge(date, r, i) {
+  const z = zutatenFor(H(), date, r)[i]; if (!z || z.immer) return;
+  let m = z.menge ?? (z.einheit ? 1 : null), e = z.einheit || 'Stk'; if (m == null) m = 1;
+  const us = z.einheit ? [] : ['Stk', 'g', 'dl', 'EL', 'TL', 'Pck']; const orig = r.zutaten[i];
+  const body = () => '<div class="stepper big"><button data-x="-" aria-label="weniger">−</button><span>' + esc(m ? fmtNum(m) + ' ' + e : 'weglassen') + '</span><button data-x="+" aria-label="mehr">+</button></div>' +
+    (us.length ? '<div class="seg">' + us.map((u) => '<button data-x="u" data-u="' + u + '" aria-pressed="' + (e === u) + '">' + u + '</button>').join('') + '</div>' : '');
+  sheet(z.name, '<p class="muted">Für ' + persFor(H(), date, r) + ' Portionen' + (orig.menge != null && z.ang ? ' · im Rezept ' + esc(fmtQty(niceRound(orig.menge * persFor(H(), date, r) / r.portionen, orig.einheit), orig.einheit)) : '') + '</p><div id="mgBody">' + body() + '</div>' +
+    '<button class="btn primary" data-x="tag">Nur dieses Mal</button><button class="btn line" data-x="immer">Immer so im Rezept</button>' +
+    (z.ang ? '<button class="linkbtn" data-x="reset">Wieder wie im Rezept</button>' : ''), (b) => {
+    const x = b.dataset.x;
+    if (x === '-' || x === '+') { const dir = x === '+' ? 1 : -1; m = Math.max(0, r3(m + dir * mStep(m, e, dir))); $('#mgBody').innerHTML = body(); return; }
+    if (x === 'u') { e = b.dataset.u; m = e === 'g' ? 100 : 1; $('#mgBody').innerHTML = body(); return; }
+    closeLayer(); const h = H(); const cur = zutatenFor(h, date, r)[i];
+    const [op, un] = mengeOp(h, date, r, cur, x === 'reset' ? null : m, e, x === 'immer');
+    commit([op], z.name + (x === 'reset' ? ' wieder wie im Rezept' : ': ' + (m ? fmtNum(m) + ' ' + e : 'weggelassen') + (x === 'immer' ? ' · immer' : '')) + (op.nb ? ' · Vorrat berichtigt' : ''), [un]);
+  });
 }
 function bedarfOp(h, z, src) { // was noch fehlt (bei «wenig» nur die Differenz); src verhindert Doppeltes von zwei Handys
   let m = z.menge ?? null; const e = z.einheit || ''; const v = matchVorrat(h, z.name);
@@ -965,14 +1040,14 @@ function renderHeute(h) {
     const t = e ? entryTitle(e) : 'Noch nichts geplant';
     html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc(t) + '</div>' +
       (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
-      '<div class="row2">' + (!e || e.t === 'wunsch' ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Lieblinge</button>' : '') +
+      '<div class="row2">' + (!e || e.t === 'wunsch' || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + ICON.heart + ' Lieblinge</button>' : '') +
       '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
     if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
     $('#view').innerHTML = html; return;
   }
   const en = h.eintraege[ekey(date, r.id)] || {}; const pers = persFor(h, date, r);
-  const zs = zutatenFor(h, date, r).map((z) => ({ z, s: en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z) }));
-  const need = zs.filter((x) => x.s !== 'immer'); const ok = need.filter((x) => x.s === 'da').length;
+  const zs = zutatenFor(h, date, r).map((z) => ({ z, s: z.menge === 0 ? 'weg' : en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z) }));
+  const need = zs.filter((x) => x.s !== 'immer' && x.s !== 'weg'); const ok = need.filter((x) => x.s === 'da').length;
   const nMiss = zs.filter((x) => x.s === 'fehlt' || x.s === 'wenig').length;
   const fav = isFav(h, r.id);
   html += '<div class="card"><div class="ctop"><div class="eyebrow">Abendessen</div>' +
@@ -991,12 +1066,14 @@ function renderHeute(h) {
       const lab = { wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', immer: 'immer da' }[s];
       const btn = s === 'fehlt' || s === 'wenig';
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div>' +
-        '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>' +
+        (z.immer ? '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>'
+          : '<button class="qty' + (z.ang ? ' ang' : '') + '" data-act="menge" data-i="' + i + '" aria-label="' + esc(z.name) + ', Menge ändern">' + esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || 'Menge') + '</button>') +
         (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>'
           : s === 'da' ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
     }).join('') + '</div>';
+  if (zs.some((x) => !x.z.immer)) html += '<p class="muted small">Menge antippen zum Anpassen.</p>';
   html += steamerHtml(r);
-  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div>' + persNote(r, pers) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
+  html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div>' + persNote(r, pers, zs.map((x) => x.z)) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
     (r.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
   if (en.gekocht || date <= today()) {
     const seg = (field, opts, lab) => '<div class="seg" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (en[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
@@ -1008,7 +1085,7 @@ function renderHeute(h) {
   $('#view').innerHTML = html;
 }
 function steamerHtml(r) { return r.steamer.length ? '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : ''; }
-function persNote(r, pers) { return pers !== r.portionen ? '<p class="muted small">Zahlen im Text gelten für ' + r.portionen + ' Portionen – die Zutaten oben sind umgerechnet.</p>' : ''; }
+function persNote(r, pers, zs) { return pers !== r.portionen ? '<p class="muted small">Zahlen im Text gelten für ' + r.portionen + ' Portionen – die Zutaten oben sind umgerechnet.</p>' : zs.some((z) => z.ang) ? '<p class="muted small">Mengen angepasst – es gelten die Zahlen bei den Zutaten, nicht die im Text.</p>' : ''; }
 
 // ---------- Woche (Montag bis Sonntag) ----------
 function renderWoche(h) {
@@ -1033,14 +1110,15 @@ function cardsHtml(h, slots, ds) {
     const en = r ? h.eintraege[ekey(d, r.id)] || {} : {}; const done = !!en.gekocht; const past = d < today();
     const cls = !e ? ' free' : e.t === 'wunsch' ? ' wish' : e.t === 'aus' ? ' out' : e.t === 'eigen' ? ' own' : '';
     return '<div class="c' + cls + (done ? ' done' : '') + (past ? ' past' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + (e || !past ? esc(entryMeta(h, d, e)) : '') + '</span></button>' +
-      (done ? '<span class="tag">' + (en.sterne ? '★'.repeat(Math.min(3, en.sterne)) : 'gekocht') + '</span>' : '') + (e && !fixedDay(h, d, e) ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
+      (done ? '<span class="tag">' + (en.sterne ? '★'.repeat(Math.min(3, en.sterne)) : 'gekocht') + '</span>' : '') + (e && !fixedDay(h, d, e) && !(e.claude && e.t === 'aus') ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
   }).join('');
 }
 let drag = null, press = null;
-function fixedDay(h, d, e) { return d < today() || (e && e.t === 'r' && isCooked(h, d, e.r)) || (e && e.claude && e.t === 'aus'); } // Ferientage von Claude bleiben
+function fixedDay(h, d, e) { return d < today() || (e && e.t === 'r' && isCooked(h, d, e.r)); }
 function startDrag(i, y, pid) {
   const box = $('#wkCards'); if (!box || !S.wkSlots) return;
   const ds = weekDates(S.wk); const h = H();
+  if (S.wkSlots[i] && S.wkSlots[i].claude && S.wkSlots[i].t === 'aus') return;
   if (!S.wkSlots[i] || fixedDay(h, ds[i], S.wkSlots[i])) { toast(ds[i] < today() ? 'Vergangene Tage bleiben, wie sie sind' : 'Schon gekocht'); return; }
   drag = { i, t: i, y0: y, dates: ds, id: pid };
   try { box.setPointerCapture(pid); } catch (e) { /* ok */ }
@@ -1094,7 +1172,7 @@ function openDay(date) {
     (done ? '<p class="muted">Schon gekocht. Zum Ändern zuerst «Gekocht» antippen und zurücknehmen.</p>'
       : '<div class="grid2">' + btn('rezept', 'Rezept wählen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', 'Eigenes Gericht') + btn('aus', 'Auswärts') + btn('reste', 'Reste') +
         (!past && !(e && e.t === 'r') ? btn('wunsch', 'Wunsch an Claude') : '') +
-        (e && !past ? btn('move', 'Verschieben') : '') + (e ? btn('leer', 'Leeren') : '') + '</div>' +
+        (e && !past && !(e.claude && e.t === 'aus') ? btn('move', 'Verschieben') : '') + (e ? btn('leer', 'Leeren') : '') + '</div>' +
         (h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : '')), (b) => {
     const x = b.dataset.x;
     if (x === 'view') { closeLayer(); S.day = date; S.dayAuto = false; return goTab('heute', -1); }
@@ -1117,7 +1195,7 @@ function openText(date, t, title, ph, val) {
 }
 function openMove(from, rid) {
   const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
-  const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if ((e && e.claude && e.t === 'aus') || fixedDay(h, d, e)) continue; uniq.push(d); }
+  const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (fixedDay(h, d, e)) continue; uniq.push(d); }
   const title = rid ? rez(rid).titel : 'Verschieben';
   sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
     return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
@@ -1180,10 +1258,14 @@ function stepZutaten(s, zs) { // Zutaten, die in diesem Schritt vorkommen
   return zs.filter((z) => norm(String(z.name).split(/[:.]/)[0]).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
 }
 function openCook(date, r) {
-  const h0 = H(); const zs = zutatenFor(h0, date, r); const pers = persFor(h0, date, r);
+  const pers = persFor(H(), date, r); let zs = zutatenFor(H(), date, r), offen = null; // offen: Zutat, deren Menge gerade angepasst wird
   let i = 0, lastNav = 0; const steps = r.schritte; let showZ = !steps.length;
-  const zrow = (z) => '<div><b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b><span>' + esc(fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : '')) + '</span></div>';
+  const zrow = (z) => { const nm = '<b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b>'; const q = esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : ''));
+    if (z.immer || z.menge == null) return '<div>' + nm + '<span>' + q + '</span></div>';
+    return offen === z.zk ? '<div class="off">' + nm + '<span class="stepper"><button data-c="m" data-d="-1" aria-label="' + esc(z.name) + ' weniger">−</button><span>' + q + '</span><button data-c="m" data-d="1" aria-label="' + esc(z.name) + ' mehr">+</button><button data-c="mok" aria-label="Fertig">' + ICON.check + '</button></span></div>'
+      : '<button data-c="mz" data-k="' + esc(z.zk) + '" aria-label="' + esc(z.name) + ', ' + q + ', Menge ändern">' + nm + '<span' + (z.ang ? ' class="ang"' : '') + '>' + q + '</span></button>'; };
   const draw = () => {
+    zs = zutatenFor(H(), date, r); const old = $('#layer .body'); const top = old ? old.scrollTop : 0;
     const last = i >= steps.length - 1; const sz = stepZutaten(steps[i], zs);
     $('#layer').innerHTML = '<div class="cook" role="dialog" aria-modal="true" aria-label="Kochmodus: ' + esc(r.titel) + '">' +
       '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(r.titel) + '</div>' +
@@ -1192,12 +1274,13 @@ function openCook(date, r) {
       '<div class="body" aria-live="polite">' + (showZ ? '<div class="num">Alle Zutaten · ' + pers + ' Portionen</div><div class="zl">' + zs.map(zrow).join('') + '</div>' + steamerHtml(r)
         : '<div class="num">Schritt ' + (i + 1) + ' von ' + steps.length + ' · ' + pers + ' Portionen</div>' +
           (sz.length ? '<div class="zl step-z">' + sz.map(zrow).join('') + '</div>' : '') +
-          '<p class="step">' + esc(stepText(steps[i])) + '</p>' + (i === 0 ? persNote(r, pers) + steamerHtml(r) : '')) + '</div>' +
+          '<p class="step">' + esc(stepText(steps[i])) + '</p>' + (i === 0 ? persNote(r, pers, zs) + steamerHtml(r) : '')) + '</div>' +
       (i === 0 && !showZ ? '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' : '') +
       '<div class="nav"><button class="btn back" data-c="back" ' + (i === 0 ? 'disabled' : '') + '>Zurück</button>' +
       (last ? '<button class="btn next" data-c="close">Schliessen</button>' : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
+    if (top && offen) $('#layer .body').scrollTop = top;
   };
-  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; showZ = false; draw(); } };
+  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; showZ = false; offen = null; draw(); } };
   const close = () => { closeLayer(); if (S.tab !== 'einkauf') unlockScreen(); };
   cookKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
   draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', cookKey);
@@ -1205,7 +1288,10 @@ function openCook(date, r) {
     const b = e.target.closest('[data-c]'); if (!b) return;
     const c = b.dataset.c;
     if (c === 'close') { if (b.classList.contains('next') && Date.now() - lastNav < 900) return; return close(); }
-    if (c === 'zut') { showZ = !showZ; draw(); }
+    if (c === 'zut') { showZ = !showZ; offen = null; draw(); }
+    if (c === 'mz' && Date.now() - lastNav > 400) { offen = b.dataset.k; draw(); }
+    if (c === 'mok') { offen = null; lastNav = Date.now(); draw(); }
+    if (c === 'm') { const h = H(); const z = zutatenFor(h, date, r).find((x) => x.zk === offen); if (!z) return; const dir = +b.dataset.d; commit([mengeOp(h, date, r, z, Math.max(0, r3(z.menge + dir * mStep(z.menge, z.einheit, dir))), z.einheit)[0]]); draw(); }
     if (c === 'next') go(1);
     if (c === 'back') go(-1);
   });
@@ -1218,7 +1304,32 @@ function openCook(date, r) {
 function addEinkauf(name, menge, einheit) {
   name = String(name).trim(); if (!name) return;
   const h = H();
-  commit([{ t: 'ek.add', item: { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) } }]);
+  const item = { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) };
+  commit([{ t: 'ek.add', item }], name + ' auf der Liste', [{ t: 'ek.del', itemId: item.id }]);
+}
+// Vorschläge unter der Liste: zuerst oft Gekauftes, dann das ganze Sortiment nach Abteilung. Reihenfolge bleibt fest,
+// bis man den Reiter neu öffnet – so rutscht kein Vorschlag unter dem Finger weg; Angetipptes bekommt ein Häkchen.
+let sg = null, sgN = 40;
+function buildSg(h) {
+  const oft = [], rest = []; const seen = new Set(h.einkauf.map((x) => nkey(x.name)));
+  const add = (arr, n) => { const k = nkey(n); if (!seen.has(k)) { seen.add(k); arr.push(n); } };
+  Object.values(h.lernen).filter((l) => l && l.n && (l.c || 0) > 0 && !UNSAUBER.test(l.n)).sort((a, b) => b.c - a.c).forEach((l) => add(oft, l.n));
+  const out = oft.map((n) => ['Oft gebraucht', n]);
+  for (const k of KAT_ORDER) { for (const c of KATALOG) if (c.k === k) add(rest, c.n); out.push(...rest.splice(0).map((n) => [k, n])); }
+  return out;
+}
+function sgHtml(h) {
+  if (!sg) { sg = buildSg(h); sgN = 40; }
+  let cur = null, out = '';
+  for (const [g, n] of sg.slice(0, sgN)) {
+    if (g !== cur) { out += (cur ? '</div>' : '') + '<div class="grp">' + esc(g) + '</div><div class="sugg">'; cur = g; }
+    const on = onList(h, n); out += '<button data-act="addsugg" data-n="' + esc(n) + '"' + (on ? ' class="on" aria-label="' + esc(n) + ' steht auf der Liste">' + ICON.check : '>') + esc(n) + '</button>';
+  }
+  return '<div id="sgBelow">' + out + (cur ? '</div>' : '') + '</div>';
+}
+function growSg() { // nahe am Ende: weitere Vorschläge anhängen
+  const m = $('#main'), box = $('#sgBelow'); if (!box || !sg || S.tab !== 'einkauf') return;
+  while (sgN < sg.length && m.scrollHeight - m.scrollTop - m.clientHeight < 500) { sgN += 40; const b = $('#sgBelow'); b.outerHTML = sgHtml(H()); }
 }
 // Kauf: erst in den Vorrat buchen (nur solange der Artikel noch auf der Liste ist), dann von der Liste nehmen.
 // Rückgängig nimmt genau das zurück, was gebucht wurde (h.kauft).
@@ -1357,6 +1468,7 @@ function lostMsg(lost) { // was wegen des anderen Handys nicht ging – ehrlich 
   lost = lost.filter((o) => o.t !== 'ek.del' && o.t !== 'ek.put'); const t = lost[0]; if (!t) return 'Das andere Handy war schneller – nichts doppelt';
   if (t.t === 'vr.kauf') return (lost.length > 1 ? lost.length + ' Sachen' : t.name) + (t.migros ? ': auf dem anderen Handy als «nicht gekommen» markiert – bleibt auf der Liste' : ' – schon vom anderen Handy gebucht, nichts doppelt');
   if (t.t === 'swap') return 'Verschieben ging nicht – der Tag wurde auf dem anderen Handy geändert';
+  if (t.t === 'menge') return 'Menge nicht geändert – das andere Handy hat sie gerade angepasst';
   if (t.t === 'kochen') return 'Schon als gekocht markiert (anderes Handy)';
   if (t.t === 'ungekocht') return 'Nicht zurückgenommen – das andere Handy hat das Kochen eingetragen';
   if (t.t === 'kal' || t.t === 'kals') return 'Rückgängig ging nicht – der Tag wurde inzwischen auf dem anderen Handy geändert';
@@ -1371,7 +1483,7 @@ function syncHtml() {
 }
 
 // ---------- Rendering ----------
-let lastScroll = 0, lastSwipe = 0, lastAct = 0, lastClose = 0, lastKey = '';
+let progScroll = 0, lastScroll = 0, lastSwipe = 0, lastAct = 0, lastClose = 0, lastKey = '';
 const TABS = ['heute', 'woche', 'einkauf', 'vorrat'];
 const TITLES = { heute: 'Heute', woche: 'Woche', einkauf: 'Einkauf', vorrat: 'Vorrat' };
 function shell() {
@@ -1421,7 +1533,11 @@ function renderListe(h, kind) {
       '<button class="go" data-act="addtyped">' + (isEk ? 'Dazu' : 'OK') + '</button></div><div class="sugg" id="sugg"></div><div id="listBody" class="wrap"></div>';
   }
   renderSugg();
-  $('#listBody').innerHTML = isEk ? einkaufHtml(h) : vorratHtml(h, $('#addInput').value);
+  const m = $('#main'), y0 = $('#sgBelow') ? $('#sgBelow').offsetTop : null;
+  $('#listBody').innerHTML = isEk ? einkaufHtml(h) + (inp && inp.value.trim() ? '' : sgHtml(h)) : vorratHtml(h, $('#addInput').value);
+  // Liste oben wächst: Vorschläge bleiben unter dem Finger stehen
+  const nb = $('#sgBelow'); if (nb && y0 != null && m.scrollTop > 0 && y0 < m.scrollTop + m.clientHeight) { progScroll = Date.now(); m.scrollTop += nb.offsetTop - y0; }
+  growSg();
 }
 function einkaufHtml(h) {
   let html = '';
@@ -1429,7 +1545,7 @@ function einkaufHtml(h) {
   const nm = items.filter((x) => x.migros).length;
   const wake = '<p class="muted wake" id="wakeNote"' + (wakeLock ? '' : ' hidden') + '>☀ Bildschirm bleibt an, solange die Liste offen ist</p>';
   if (nm) html += '<button class="btn soft" data-act="lieferung">' + ICON.check + ' Lieferung auspacken (' + nm + ')</button>';
-  if (!items.length) return '<p class="empty">Alles eingekauft. Oben eintippen, was fehlt.</p>' + wake;
+  if (!items.length) return '<p class="empty">Alles eingekauft. Oben eintippen oder unten antippen, was fehlt.</p>' + wake;
   let cur = null, open = false;
   for (const it of items) {
     const k = it.kat || 'Sonstiges';
@@ -1458,7 +1574,8 @@ function vorratHtml(h, q) {
     html += '<div class="grp">' + esc(ort) + '</div><div class="list">' + items.map((v) => {
       const leer = v.status === 'leer'; const id = esc(v.id); const n = esc(v.name);
       let ctl;
-      if (leer) ctl = onList(h, v.name) ? '<span class="st liste stbtn">auf Liste</span>' : '<button class="st fehlt stbtn stb" data-act="vrlist" data-id="' + id + '" aria-label="' + n + ' ist leer, auf die Einkaufsliste">leer · Liste +</button>';
+      if (leer) ctl = (onList(h, v.name) ? '<span class="st liste stbtn">auf Liste</span>' : '<button class="st fehlt stbtn stb" data-act="vrlist" data-id="' + id + '" aria-label="' + n + ' ist leer, auf die Einkaufsliste">leer · Liste +</button>') +
+        '<button class="x" data-act="vrdel" data-id="' + id + '" aria-label="' + n + ' aus dem Vorrat löschen">' + ICON.x + '</button>';
       else if (v.menge != null) ctl = '<div class="stepper"><button data-act="step" data-id="' + id + '" data-d="-1" aria-label="' + n + ' weniger">−</button><span>' + esc(fmtQty(v.menge, v.einheit)) + '</span><button data-act="step" data-id="' + id + '" data-d="1" aria-label="' + n + ' mehr">+</button></div>';
       else ctl = '<button class="st ' + (v.status === 'wenig' ? 'wenig' : 'da') + ' stbtn stb" data-act="cycle" data-id="' + id + '" aria-label="' + n + ': ' + (v.status === 'wenig' ? 'wenig, antippen = leer' : 'da, antippen = wenig') + '">' + (v.status === 'wenig' ? 'wenig' : 'da') + '</button>';
       return '<div class="r' + (leer ? ' leer' : '') + '"><button class="nm pl" data-act="edit" data-kind="vr" data-id="' + id + '" aria-label="' + n + ' bearbeiten"><b>' + n + '</b></button>' + ctl + '</div>';
@@ -1469,21 +1586,21 @@ function vorratHtml(h, q) {
   else if (!h.vorrat.length) html += '<p class="empty">Noch nichts im Vorrat. Oben eintippen oder im Einkauf abhaken.</p>';
   return html;
 }
+const UNSAUBER = /[+:\d]| und | oder /; // Rezeptzeilen wie «Rüebli + 1 Zwiebel» nicht vorschlagen
 function suggestions(q, h, kind) {
-  const k = norm(q); const inList = new Set((kind === 'einkauf' ? h.einkauf : h.vorrat).map((x) => norm(x.name)));
+  const k = norm(q); if (!k) return []; const inList = new Set((kind === 'einkauf' ? h.einkauf : h.vorrat).map((x) => norm(x.name)));
   const pool = new Map();
-  for (const key in h.lernen) { const n = h.lernen[key] && h.lernen[key].n; if (n && !/[+:\d]| und | oder /.test(n)) pool.set(key, { n, c: h.lernen[key].c || 0 }); } // Rezeptzeilen wie «Rüebli + 1 Zwiebel» nicht vorschlagen
+  for (const key in h.lernen) { const n = h.lernen[key] && h.lernen[key].n; if (n && !UNSAUBER.test(n)) pool.set(key, { n, c: h.lernen[key].c || 0 }); }
   for (const c of KATALOG) { const key = norm(c.n); if (!pool.has(key)) pool.set(key, { n: c.n, c: 0 }); }
   const out = [];
   const syn = k ? Object.keys(SYN).filter((s) => norm(s).startsWith(k) && k.length >= 3).map((s) => norm(SYN[s])) : [];
   for (const [key, v] of pool) {
     if (inList.has(key)) continue;
-    if (!k) { if (v.c > 0 && kind === 'einkauf') out.push({ n: v.n, s: v.c }); continue; }
     let s = -1;
     if (key.startsWith(k)) s = 50; else if (syn.includes(key)) s = 45; else if (key.split(' ').some((w) => w.startsWith(k))) s = 30; else if (k.length >= 3 && key.includes(k)) s = 10;
     if (s >= 0) out.push({ n: v.n, s: s + v.c * 6 - key.length * 0.1 });
   }
-  return out.sort((a, b) => b.s - a.s).slice(0, k ? 8 : 10);
+  return out.sort((a, b) => b.s - a.s).slice(0, 8);
 }
 function renderSugg() {
   const inp = $('#addInput'); const box = $('#sugg'); if (!inp || !box) return;
@@ -1499,8 +1616,8 @@ function addFromInput(name, keepFocus) {
   inp.value = '';
   const h = H();
   if (kind === 'einkauf') {
-    if (findByName(h.einkauf, typed)) toast(typed + ' steht schon auf der Liste');
-    else { addEinkauf(typed); toast(typed + ' auf der Liste'); }
+    if (onList(h, typed)) { toast(typed + ' steht schon auf der Liste'); render(); }
+    else addEinkauf(typed);
   } else {
     const ex = matchVorrat(h, typed); // nur genau derselbe Artikel – «Zwiebeln» öffnet nie «Frühlingszwiebeln»
     if (ex) { render(); openEdit('vr', ex.id); return; } // vorhanden: zum Ändern öffnen statt Status still zu überschreiben
@@ -1649,7 +1766,7 @@ function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return;
   if (b.closest('#view') && (now - lastScroll < 350 || now - lastSwipe < 400)) return; // Tipp war Teil einer Scroll-/Wischbewegung
   const key = b.dataset.act + '|' + (b.dataset.id || b.dataset.i || '') + '|' + (b.dataset.f || '') + (b.dataset.v || '') + (b.dataset.d || '');
-  const shifts = /^(ekdel|kaufen)$/.test(lastKey.split('|')[0]); // nach Löschen/Kaufen rutschen Zeilen nach: dann gemeinsame Sperre
+  const shifts = /^(ekdel|vrdel|kaufen)$/.test(lastKey.split('|')[0]); // nach Löschen/Kaufen rutschen Zeilen nach: dann gemeinsame Sperre
   if (now - lastClose < 350 || now - lastAct < (shifts ? 500 : key === lastKey ? 350 : 150)) return; // Doppeltipp
   lastAct = now; lastKey = key;
   const a = b.dataset.act; const h = H();
@@ -1673,15 +1790,16 @@ function onClick(e) {
   if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
   if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || onList(h, z.name)) return; commit([bedarfOp(h, z, ekey(date, dish.id))], z.name + ' auf der Liste'); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
-  if (a === 'ekdel') { // mehrere × kurz nacheinander: ein Rückgängig holt alle zurück
-    const it = h.einkauf.find((x) => x.id === b.dataset.id); if (!it) return; buying.delete(it.id);
-    if (now - delBatch.at > 6000) delBatch.items = []; delBatch.items.push(clone(it)); delBatch.at = now; const all = delBatch.items.slice();
-    commit([{ t: 'ek.del', itemId: it.id }], all.length > 1 ? all.length + ' gelöscht' : it.name + ' gelöscht', all.map((x) => ({ t: 'ek.put', item: x })), true); return; }
+  if (a === 'menge' && dish) return openMenge(date, dish, +b.dataset.i);
+  if (a === 'ekdel' || a === 'vrdel') { // mehrere × kurz nacheinander: ein Rückgängig holt alle zurück
+    const p = a === 'ekdel' ? 'ek' : 'vr'; const it = (p === 'ek' ? h.einkauf : h.vorrat).find((x) => x.id === b.dataset.id); if (!it) return; buying.delete(it.id);
+    if (now - delBatch.at > 6000 || delBatch.p !== p) delBatch.items = []; delBatch.p = p; delBatch.items.push(clone(it)); delBatch.at = now; const all = delBatch.items.slice();
+    commit([{ t: p + '.del', itemId: it.id }], all.length > 1 ? all.length + ' gelöscht' : it.name + ' gelöscht', all.map((x) => ({ t: p + '.put', item: x })), true); return; }
   if (a === 'lieferung') return openLieferung();
   if (a === 'edit') return openEdit(b.dataset.kind, b.dataset.id);
   if (a === 'addsugg') { lastAct = now - 200; return addFromInput(b.dataset.n, document.activeElement && document.activeElement.id === 'addInput'); }
   if (a === 'addtyped') { lastAct = now - 200; return addFromInput(null, true); }
-  if (a === 'vrlist') { const v = h.vorrat.find((x) => x.id === b.dataset.id); if (v && !onList(h, v.name)) { addEinkauf(v.name); toast(v.name + ' auf der Liste'); } return; }
+  if (a === 'vrlist') { const v = h.vorrat.find((x) => x.id === b.dataset.id); if (v && !onList(h, v.name)) addEinkauf(v.name); return; }
   if (a === 'cycle') { const v = h.vorrat.find((x) => x.id === b.dataset.id); if (!v) return; const nx = v.status === 'wenig' ? 'leer' : 'wenig'; commit([{ t: 'vr.set', itemId: v.id, patch: { status: nx } }], v.name + ': ' + nx, [{ t: 'vr.set', itemId: v.id, patch: { status: v.status } }]); return; }
   if (a === 'step') {
     lastAct = now - 280; // schnelles Mehrfachtippen auf −/+ ist gewollt
@@ -1693,7 +1811,7 @@ function onClick(e) {
 }
 function onInput(e) {
   const t = e.target;
-  if (t.id === 'addInput') { renderSugg(); if (t.dataset.kind === 'vorrat') $('#listBody').innerHTML = vorratHtml(H(), t.value); }
+  if (t.id === 'addInput') { renderSugg(); if (t.dataset.kind === 'vorrat') $('#listBody').innerHTML = vorratHtml(H(), t.value); else { const b = $('#sgBelow'); if (b) b.hidden = !!t.value.trim(); else if (!t.value.trim()) render(); } }
   if (t.id === 'notiz' || t.id === 'wunsch') { clearTimeout(notizTimers[t.id]); notizTimers[t.id] = setTimeout(() => saveText(t), 800); }
 }
 function onChange(e) { if (e.target.id === 'notiz' || e.target.id === 'wunsch') { clearTimeout(notizTimers[e.target.id]); saveText(e.target); } }
@@ -1723,7 +1841,7 @@ function onTE(e) {
 }
 function goTab(t, dir) {
   const a = document.activeElement; if (a && a.blur && a !== document.body) { flushText(); a.blur(); }
-  S.dirtyRender = false; S.tab = t; ls.set('tab', t); ls.set('tabAt', Date.now()); $('#main').scrollTop = 0; render();
+  S.dirtyRender = false; if (t !== S.tab) sg = null; S.tab = t; ls.set('tab', t); ls.set('tabAt', Date.now()); $('#main').scrollTop = 0; render();
   if (t === 'einkauf') lockScreen(); else if (!$('.cook')) unlockScreen();
   const v = $('#view'); if (dir && !matchMedia('(prefers-reduced-motion: reduce)').matches) { v.classList.remove('in-l', 'in-r'); void v.offsetWidth; v.classList.add(dir > 0 ? 'in-r' : 'in-l'); }
 }
@@ -1747,7 +1865,7 @@ function boot() {
   document.addEventListener('focusout', onFocusOut);
   document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.rez')) ls.set('rezOpen', e.target.open); }, true);
   const main = $('#main');
-  main.addEventListener('scroll', () => { lastScroll = Date.now(); if (press) { clearTimeout(press.t); press = null; } }, { passive: true });
+  main.addEventListener('scroll', () => { if (Date.now() - progScroll > 120) lastScroll = Date.now(); growSg(); if (press) { clearTimeout(press.t); press = null; } }, { passive: true });
   main.addEventListener('touchstart', onTS, { passive: true });
   main.addEventListener('touchend', onTE, { passive: true });
   main.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
