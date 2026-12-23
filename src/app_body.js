@@ -20,6 +20,8 @@ function normHaus(d) {
   if (typeof d.wunsch !== 'string') d.wunsch = d.wunsch ? String(d.wunsch) : '';
   for (const k in d.eintraege) { const e = d.eintraege[k]; if (!e || typeof e !== 'object') delete d.eintraege[k]; else if (e.sterne != null) e.sterne = Math.max(0, Math.min(3, Math.round(+e.sterne) || 0)); }
   for (const k in d.kal) { const e = d.kal[k]; if (!e || typeof e !== 'object' || !/^(r|eigen|aus|wunsch|leer)$/.test(e.t)) delete d.kal[k]; }
+  for (const k in d.eintraege) if (d.eintraege[k].abzug && !Array.isArray(d.eintraege[k].abzug)) d.eintraege[k].abzug = null; else if (d.eintraege[k].abzug) d.eintraege[k].abzug = d.eintraege[k].abzug.filter((x) => x && x.itemId);
+  for (const k in d.kauft) if (!d.kauft[k] || typeof d.kauft[k] !== 'object') delete d.kauft[k];
   const seen = new Set();
   for (const [arr, p] of [['einkauf', 'e-'], ['vorrat', 'v-']]) {
     d[arr] = d[arr].filter((x) => x && typeof x === 'object' && x.name);
@@ -40,7 +42,7 @@ function normHaus(d) {
 function H() { const h = clone(base()); for (const op of S.pending) applyOp(h, op); return h; }
 
 // ---------- Namen, Synonyme, Abteilungen ----------
-const SYN = { toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', parmigiano: 'Parmesan', 'parmigiano reggiano': 'Parmesan', 'grana padano': 'Parmesan', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', kohlrabi: 'Kohlrabi', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
+const SYN = { toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', parmigiano: 'Parmesan', 'parmigiano reggiano': 'Parmesan', 'grana padano': 'Parmesan', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', hack: 'Rindshackfleisch', gehacktes: 'Rindshackfleisch', ghackets: 'Rindshackfleisch', rindshack: 'Rindshackfleisch', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
 const synonym = (name) => SYN[norm(name)] || null;
 function nkey(s) { // Vergleichsschlüssel: ohne «Bio», letzte Endung weg (Zwiebel/Zwiebeln, Ei/Eier, Tomate/Tomaten)
   const w = norm(s).replace(/\bbio\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
@@ -51,7 +53,7 @@ const same = (a, b) => nkey(a) === nkey(b);
 function findByName(arr, name) { const k = nkey(name); return arr.find((x) => nkey(x.name) === k) || null; }
 function katFor(h, name) {
   const k = norm(name); const l = h.lernen[k]; if (l && l.k) return l.k;
-  const syn = synonym(name); if (syn) return katFor(h, syn);
+  const syn = synonym(name); if (syn && norm(syn) !== k) return katFor(h, syn);
   let c = KATALOG.find((x) => norm(x.n) === k) || KATALOG.find((x) => same(x.n, name));
   if (!c) { const words = k.split(' ').filter((w) => w.length >= 4); c = KATALOG.find((x) => words.includes(norm(x.n))); }
   if (!c && / tk$/.test(k)) return 'Tiefkühl';
@@ -82,65 +84,72 @@ function applyDelta(it, d, e) {
   const v = toBase(it.menge, it.einheit)[0] + toBase(d, e)[0];
   if (v <= 1e-9) { it.menge = null; it.status = 'leer'; } else { it.menge = r3(fromBase(v, it.einheit)); it.status = 'da'; }
 }
-function applyOp(h, op) {
+function mitTag(h, a, b, ea, eb) { // Portionen und «nur dieses Mal»-Mengen wandern mit dem Gericht (Tausch, darum auch umkehrbar)
+  const pa = h.pers[a], pb = h.pers[b]; for (const [d, v] of [[a, pb], [b, pa]]) { if (v == null) delete h.pers[d]; else h.pers[d] = v; }
+  const T = h.mengen.tag, ka = ea && ea.r && ekey(a, ea.r), kb = eb && eb.r && ekey(b, eb.r); const ta = ka && T[ka], tb = kb && T[kb]; if (ta) delete T[ka]; if (tb) delete T[kb]; if (ta) T[ekey(b, ea.r)] = ta; if (tb) T[ekey(a, eb.r)] = tb;
+}
+function applyOp(h, op) { try { return applyOp1(h, op); } catch (e) { return false; } }
+function applyOp1(h, op) {
   // gibt false zurück, wenn die Änderung nicht mehr passt (z. B. das andere Handy war schneller)
   if (op.t === 'swap' && !S.woche) return; // ohne Wochenplan nicht anwendbar – später nochmals
   if (op.id) { if (h.applied.includes(op.id)) return; h.applied.push(op.id); if (h.applied.length > 2000) h.applied.splice(0, h.applied.length - 2000); }
-  const vr = (id) => h.vorrat.find((x) => x.id === id);
+  const hat = (x, id) => x.id === id || (id && (x.auch || []).includes(id)); const vr = (id) => h.vorrat.find((x) => hat(x, id)), ek = (id) => h.einkauf.find((x) => hat(x, id));
+  const merk = (x, id) => { if (id && x.id !== id) x.auch = (x.auch || []).concat(id).slice(-5); };
+  const eins = (it) => { const ex = it && !it.migros && h.einkauf.find((x) => x !== it && !x.migros && same(x.name, it.name)); if (!ex) return; if (it.menge != null && ex.menge != null && sameDim(it.einheit, ex.einheit)) ex.menge = r3(fromBase(toBase(ex.menge, ex.einheit)[0] + toBase(it.menge, it.einheit)[0], ex.einheit)); else if (ex.menge == null) { ex.menge = it.menge ?? null; ex.einheit = it.einheit || ''; } merk(ex, it.id); h.einkauf = h.einkauf.filter((x) => x !== it); };
   switch (op.t) {
     case 'eintrag': h.eintraege[op.key] = Object.assign({}, h.eintraege[op.key] || {}, clone(op.patch)); break;
     case 'wunsch': h.wunsch = op.text; break;
     case 'ek.add': {
       const ex = findByName(h.einkauf.filter((x) => !!x.migros === !!op.item.migros), op.item.name); // Bestelltes und selbst zu Kaufendes bleiben getrennt
-      if (ex && op.item.src && ex.src === op.item.src) return false; // dasselbe Rezept schon vom anderen Handy auf der Liste
+      if (ex && op.item.src && String(ex.src || '').split('\n').includes(op.item.src)) return false; // dasselbe Rezept schon vom anderen Handy auf der Liste
       if (ex) {
         if (op.item.menge != null) {
           if (ex.menge != null && sameDim(ex.einheit, op.item.einheit)) ex.menge = r3(fromBase(toBase(ex.menge, ex.einheit)[0] + toBase(op.item.menge, op.item.einheit)[0], ex.einheit));
           else { ex.menge = op.item.menge; ex.einheit = op.item.einheit; }
         }
-        if (op.item.src) ex.src = op.item.src;
+        merk(ex, op.item.id); if (op.item.src) ex.src = ex.src ? ex.src + '\n' + op.item.src : op.item.src;
       } else h.einkauf.push(clone(op.item));
       if (!op.noLearn) { const k = norm(op.item.name); const l = Object.assign({ n: op.item.name, k: op.item.kat, c: 0 }, h.lernen[k] || {}); l.c++; l.n = op.item.name; h.lernen[k] = l; }
       break;
     }
-    case 'ek.set': { const it = h.einkauf.find((x) => x.id === op.itemId); if (it) Object.assign(it, clone(op.patch));
+    case 'ek.set': { const it = ek(op.itemId); if (it) { Object.assign(it, clone(op.patch)); if ('migros' in op.patch) eins(it); }
       else if (op.item && op.patch.migros) h.einkauf.push(Object.assign(clone(op.item), clone(op.patch))); break; } // bestellt ist bestellt, auch wenn das andere Handy es inzwischen im Laden gekauft hat
     case 'ek.minus': { const it = h.einkauf.find((x) => x.id === op.itemId); if (it && it.menge != null && sameDim(it.einheit, op.e)) it.menge = Math.max(0, r3(fromBase(toBase(it.menge, it.einheit)[0] - toBase(op.d, op.e)[0], it.einheit))) || null; break; }
-    case 'ek.del': if (op.ref && !h.kauft[op.ref]) return false; if (op.ref && h.kauft[op.ref].bleibt) break; h.einkauf = h.einkauf.filter((x) => x.id !== op.itemId); break;
-    case 'ek.put': if (op.ref && !h.kauft[op.ref]) return false; if (!h.einkauf.some((x) => x.id === op.item.id) && (op.ref || op.item.migros || !findByName(h.einkauf.filter((x) => !x.migros), op.item.name))) h.einkauf.push(clone(op.item)); break;
-    case 'vr.add': { const ex = findByName(h.vorrat, op.item.name); if (ex) { applyDelta(ex, op.item.menge, op.item.einheit); if (op.item.menge == null) ex.status = 'da'; ex.seit = op.item.seit; } else h.vorrat.push(clone(op.item)); break; }
-    case 'vr.set': { const it = vr(op.itemId); if (it) Object.assign(it, clone(op.patch)); break; }
+    case 'ek.del': if (op.ref && !h.kauft[op.ref]) return false; if (op.ref && h.kauft[op.ref].bleibt) break; if (op.d !== undefined) { const it = ek(op.itemId); if (it && it.auch) { if (op.d != null && it.menge != null && sameDim(it.einheit, op.e)) it.menge = Math.max(0, r3(fromBase(toBase(it.menge, it.einheit)[0] - toBase(op.d, op.e)[0], it.einheit))) || null; break; } } h.einkauf = h.einkauf.filter((x) => (op.ref ? !hat(x, op.itemId) : x.id !== op.itemId)); break;
+    case 'ek.put': if (op.ref && !h.kauft[op.ref]) return false; if (!h.einkauf.some((x) => x.id === op.item.id) && (op.ref || op.item.migros || !findByName(h.einkauf.filter((x) => !x.migros), op.item.name))) { h.einkauf.push(clone(op.item)); eins(h.einkauf[h.einkauf.length - 1]); } break;
+    case 'vr.add': { const ex = findByName(h.vorrat, op.item.name); if (ex) { merk(ex, op.item.id); applyDelta(ex, op.item.menge, op.item.einheit); if (op.item.menge == null) ex.status = 'da'; ex.seit = op.item.seit; } else h.vorrat.push(clone(op.item)); break; }
+    case 'vr.set': { const it = vr(op.itemId); if (it) { Object.assign(it, clone(op.patch)); if (it.status === 'leer') it.menge = null; } break; }
     case 'vr.delta': applyDelta(vr(op.itemId), op.d, op.e); break;
     case 'vr.kauf': { // gekauft: Menge dazu – aber nur, solange der Artikel noch auf der Liste steht (sonst doppelt)
-      const li = op.ekId ? h.einkauf.find((x) => x.id === op.ekId) : null;
+      const li = op.ekId ? ek(op.ekId) : null;
       if (op.ekId && !li && Object.values(h.kauft).some((k) => k.ekId === op.ekId && !!k.lief === !!op.migros)) return false; // anderes Handy hat es schon gekauft
       if (li && op.migros && !li.migros) return false; // anderes Handy: «nicht gekommen»
       const it = vr(op.itemId) || findByName(h.vorrat, op.name); let rec;
-      if (!it) { h.vorrat.push(clone(op.neu)); rec = { neu: true, itemId: op.neu.id }; }
+      if (!it) { h.vorrat.push(clone(op.neu)); rec = { neu: true, itemId: op.neu.id, m: op.neu.menge ?? null, e: op.neu.einheit || '' }; }
       else {
         rec = { itemId: it.id, vorher: { menge: it.menge ?? null, einheit: it.einheit || '', status: it.status, seit: it.seit } };
         if (op.m != null) applyDelta(it, op.m, op.e); else if (it.status !== 'da' || it.menge == null) it.status = 'da';
         rec.nach = { menge: it.menge ?? null, einheit: it.einheit || '' }; it.seit = op.seit;
       }
-      rec.ekId = op.ekId; if (op.migros) rec.lief = true; if (li && li.migros && !op.migros) rec.bleibt = true; // selbst gekauft, aber inzwischen auch bestellt: die Lieferung kommt trotzdem
+      rec.ekId = li ? li.id : op.ekId; if (op.migros) rec.lief = true; if (li && li.migros && !op.migros) rec.bleibt = true; // selbst gekauft, aber inzwischen auch bestellt: die Lieferung kommt trotzdem
       if (op.id) { h.kauft[op.id] = rec; const ks = Object.keys(h.kauft); if (ks.length > 100) delete h.kauft[ks[0]]; }
       break;
     }
     case 'vr.unkauf': { // Kauf rückgängig: genau das zurücknehmen, was gebucht wurde
       const k = h.kauft[op.ref]; if (!k) return false; delete h.kauft[op.ref];
       const it = vr(k.itemId); if (!it) break;
-      if (k.neu) { h.vorrat = h.vorrat.filter((x) => x !== it); break; }
+      if (k.neu && k.m != null && it.menge != null && it.menge !== k.m) { applyDelta(it, -k.m, k.e); break; } if (k.neu) { h.vorrat = h.vorrat.filter((x) => x !== it); break; }
       const v = k.vorher, n = k.nach;
       if (v.menge != null && n.menge != null && it.menge != null && sameDim(v.einheit, n.einheit) && sameDim(it.einheit, n.einheit)) {
         const [vb, u] = toBase(v.menge, v.einheit); applyDelta(it, vb - toBase(n.menge, n.einheit)[0], u);
       } else Object.assign(it, { menge: v.menge, einheit: v.einheit, status: v.status });
       it.seit = v.seit; break;
     }
-    case 'vr.put': if (!h.vorrat.some((x) => x.id === op.item.id)) h.vorrat.push(clone(op.item)); break;
+    case 'vr.put': { if (vr(op.item.id)) break; const ex = findByName(h.vorrat, op.item.name); if (ex) applyDelta(ex, op.item.menge, op.item.einheit); else h.vorrat.push(clone(op.item)); break; }
     case 'vr.del': h.vorrat = h.vorrat.filter((x) => x.id !== op.itemId); break;
     case 'kals': { // mehrere Tage zusammen zurücksetzen – nur wenn alle noch unverändert sind
       if (op.set.some((x) => JSON.stringify(h.kal[x.date] ?? null) !== x.nur)) return false;
-      for (const x of op.set) { if (x.e == null) delete h.kal[x.date]; else h.kal[x.date] = clone(x.e); } break;
+      const vor = op.mit ? op.mit.map((d) => entryFor(h, d)) : null; for (const x of op.set) { if (x.e == null) delete h.kal[x.date]; else h.kal[x.date] = clone(x.e); } if (vor) mitTag(h, ...op.mit, ...vor); break;
     }
     case 'kal': { const k = entryFor(h, op.date); if (op.nur === undefined && k && k.t === 'r' && isCooked(h, op.date, k.r)) return false; } // gekochte Tage bleiben
       if (op.nur !== undefined && JSON.stringify(h.kal[op.date] ?? null) !== op.nur) return false; // Rückgängig nur, solange niemand sonst geändert hat
@@ -148,9 +157,9 @@ function applyOp(h, op) {
     case 'swap': { // nur tauschen, wenn beide Tage noch so sind wie beim Antippen
       const ea = entryFor(h, op.a), eb = entryFor(h, op.b);
       if (sig(ea) !== op.ea || sig(eb) !== op.eb || [[op.a, ea], [op.b, eb]].some(([d, e]) => e && e.t === 'r' && isCooked(h, d, e.r))) return false;
-      h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); break;
+      h.kal[op.b] = clone(op.na); if (op.nb.t === '_del') delete h.kal[op.a]; else h.kal[op.a] = clone(op.nb); if (op.mit) mitTag(h, op.a, op.b, ea, eb); break;
     }
-    case 'pers': { // als Differenz: zwei Handys je +1 = +2
+    case 'pers': { if (op.rid && (entryFor(h, op.date) || {}).r !== op.rid) break; // als Differenz: zwei Handys je +1 = +2
       const basis = op.basis || 3; const n = op.d != null ? Math.max(1, Math.min(30, (+h.pers[op.date] || basis) + op.d)) : op.n;
       if (n == null || n === basis) delete h.pers[op.date]; else h.pers[op.date] = n; break;
     }
@@ -165,11 +174,16 @@ function applyOp(h, op) {
     }
     case 'weg': for (const i of op.rids) { if (op.on) h.weg[i] = true; else delete h.weg[i]; } break; // gestrichene Rezepte: nur ausgeblendet
     case 'fav': h.fav[op.rid] = !!op.on; break;
+    case 'urteil': { // Liebling / Gern wieder / Nicht mehr: ein Urteil pro Gericht; Rückgängig nur, solange es noch das eigene ist
+      if (op.nur !== undefined && urteilSnap(h, op.set.map((x) => x.r), op.key) !== op.nur) return false;
+      for (const x of op.set) { if (x.fav == null) delete h.fav[x.r]; else h.fav[x.r] = x.fav; if (x.weg) h.weg[x.r] = true; else delete h.weg[x.r]; }
+      if (op.key) h.eintraege[op.key] = Object.assign({}, h.eintraege[op.key] || {}, { sterne: op.st ?? null }); break;
+    }
     case 'ort': { const k = norm(op.name); h.lernen[k] = Object.assign({ n: op.name, c: 0 }, h.lernen[k] || {}, { ort: op.ort }); break; }
     case 'kochen': { // nur wenn noch nicht gekocht – sonst zieht ein zweites Handy nicht nochmals ab
       const e = h.eintraege[op.key] || {}; if (e.gekocht) return false;
       const abzug = clone(op.abzug);
-      for (const d of abzug) { const it = vr(d.itemId); if (!it) continue; d.n = it.name; d.o = it.ort; if (d.leer) { d.vorher = { menge: it.menge, status: it.status, einheit: it.einheit }; it.menge = null; it.status = 'leer'; } else applyDelta(it, d.d, d.e); }
+      for (const d of abzug) { const it = vr(d.itemId); if (!it) continue; d.n = it.name; d.o = it.ort; if (d.leer) { d.vorher = { menge: it.menge, status: it.status, einheit: it.einheit }; it.menge = null; it.status = 'leer'; } else { const alt = it.menge; applyDelta(it, d.d, d.e); if (alt != null && it.menge == null && sameDim(it.einheit, d.e)) d.d = -r3(fromBase(toBase(alt, it.einheit)[0], d.e)); } }
       h.eintraege[op.key] = Object.assign({}, e, { gekocht: true, am: op.am, abzug, kid: op.id }); break;
     }
     case 'ungekocht': {
@@ -207,34 +221,39 @@ window.addEventListener('storage', (e) => { // zusammenführen, nicht ersetzen
 });
 
 // ---------- Vorrat-Abgleich ----------
-function matchVorrat(h, name) { name = String(name).split(':')[0]; return findByName(h.vorrat, name) || (synonym(name) ? findByName(h.vorrat, synonym(name)) : null); }
+function matchVorrat(h, name) { name = String(name).split(':')[0]; return findByName(h.vorrat, name) || h.vorrat.find((x) => gleich(x.name, name)) || null; }
+// Fürs Kochen darf es auch die andere Sorte sein: Reis aus Langkornreis, Penne aus «Pasta al bronzo». Beim Einkaufen und im Vorrat bleiben die Sorten getrennt.
+const SORTE = {}; for (const [k, l] of [['reis', 'reis langkornreis basmatireis jasminreis'], ['pasta', 'pasta|pasta al bronzo|spaghetti|penne|fusilli|hornli|farfalle|linguine|orecchiette']]) for (const n of l.split(l.includes('|') ? '|' : ' ')) SORTE[nkey(n)] = k;
+const kkey = (n) => { const k = nkey(synonym(n) || n); return SORTE[k] || k; };
+const kochGleich = (a, b) => kkey(a) === kkey(b);
+function vorratFuer(h, name) { return h.vorrat.filter((x) => x.status !== 'leer' && kochGleich(x.name, name)).sort((a, b) => same(b.name, name) - same(a.name, name)); } // genau diese Sorte zuerst
 // Liste = selbst einkaufen. Bestelltes (migros: true, am: Liefertag) steht separat und zählt fürs Kochen erst ab dem Liefertag.
 const gleich = (a, b) => same(synonym(a) || a, synonym(b) || b);
-const aufListe = (h, name) => h.einkauf.filter((x) => !x.migros && gleich(x.name, name));
+const aufListe = (h, name, eq = gleich) => h.einkauf.filter((x) => !x.migros && eq(x.name, name));
 function onList(h, name) { return aufListe(h, name).length > 0; }
-function kommt(h, name, date) { return h.einkauf.filter((x) => x.migros && (!date || !x.am || x.am <= date) && gleich(x.name, name)).sort((a, b) => (a.am || '').localeCompare(b.am || '')); }
+function kommt(h, name, date, eq = gleich) { return h.einkauf.filter((x) => x.migros && (!date || !x.am || x.am <= date) && eq(x.name, name)).sort((a, b) => (a.am || '').localeCompare(b.am || '')); }
 const liefTag = (am) => (!am ? 'mit der Lieferung' : am === today() ? 'heute' : am < today() ? 'mit der Lieferung' : shortDate(am));
 function vorher(h, z, date) { // was die geplanten Gerichte bis dahin davon noch brauchen
   let m = 0; for (let d = today(); date && d < date; d = addDays(d, 1)) {
     const r = dishFor(h, d); if (!r || isCooked(h, d, r.id)) continue;
-    for (const y of zutatenFor(h, d, r)) if (!y.immer && y.menge && sameDim(y.einheit, z.einheit) && gleich(y.name, z.name)) m += toBase(y.menge, y.einheit)[0];
+    for (const y of zutatenFor(h, d, r)) if (!y.immer && y.menge && sameDim(y.einheit, z.einheit) && kochGleich(y.name, z.name)) m += toBase(y.menge, y.einheit)[0];
   } return m;
 }
 function fehlmenge(h, z, date) { // was nach Vorrat und Bestelltem noch fehlt; null = nicht berechenbar
-  if (z.menge == null) return null; const nur = toBase(z.menge, z.einheit)[0]; let m = nur + vorher(h, z, date); const v = matchVorrat(h, z.name);
-  for (const x of (v && v.status !== 'leer' ? [v] : []).concat(kommt(h, z.name, date), aufListe(h, z.name))) if (x.menge != null && sameDim(x.einheit, z.einheit)) m -= toBase(x.menge, x.einheit)[0];
-  return Math.min(m, nur);
+  if (z.menge == null) return null; const nur = toBase(z.menge, z.einheit)[0]; let m = nur + vorher(h, z, date);
+  for (const x of vorratFuer(h, z.name).concat(kommt(h, z.name, date, kochGleich), aufListe(h, z.name, kochGleich))) if (x.menge != null && sameDim(x.einheit, z.einheit)) m -= toBase(x.menge, x.einheit)[0];
+  return m; // samt dem, was frühere Tage noch brauchen: ein Tipp genügt, egal in welcher Reihenfolge
 }
 function zStatus(h, z, date) {
   if (z.immer) return 'immer';
   if (z.menge === 0) return 'weg';
-  const v = matchVorrat(h, z.name);
+  const vs = vorratFuer(h, z.name), v = vs[0];
   let s;
-  if (!v || v.status === 'leer') s = 'fehlt';
-  else if (v.menge != null && z.menge != null && sameDim(v.einheit, z.einheit)) s = toBase(v.menge, v.einheit)[0] + 1e-9 < toBase(z.menge, z.einheit)[0] + vorher(h, z, date) ? 'wenig' : 'da';
-  else s = v.status === 'wenig' ? 'wenig' : 'da';
+  if (!v) s = 'fehlt';
+  else if (z.menge != null && vs.every((x) => x.menge != null && sameDim(x.einheit, z.einheit))) s = vs.reduce((m, x) => m + toBase(x.menge, x.einheit)[0], 0) + 1e-9 < toBase(z.menge, z.einheit)[0] + vorher(h, z, date) ? 'wenig' : 'da';
+  else s = vs.every((x) => x.status === 'wenig') ? 'wenig' : 'da';
   if (s !== 'da') {
-    const k = kommt(h, z.name, date), l = aufListe(h, z.name), rest = fehlmenge(h, z, date);
+    const k = kommt(h, z.name, date, kochGleich), l = aufListe(h, z.name, kochGleich), rest = fehlmenge(h, z, date);
     if ((k.length || l.length) && (rest == null || rest <= 1e-9 || k.concat(l).some((x) => x.menge == null || !sameDim(x.einheit, z.einheit)))) return l.length ? 'liste' : 'kommt';
   }
   return s;
@@ -267,6 +286,7 @@ function normWoche(w) {
 }
 function rez(id) { const r = S.woche && S.woche.rezepte[id]; return r ? Object.assign({ id }, r) : null; }
 function claudeEntry(date) {
+  if (!S.woche) return null;
   const p = (S.woche.plan || {})[date]; if (p && rez(p.r)) return { t: 'r', r: p.r, reste: p.reste || '', n: p.n, claude: true };
   const f = (S.woche.frei || {})[date]; if (f) return { t: 'aus', text: f, claude: true };
   return null;
@@ -287,17 +307,18 @@ function defPers(r) { return r && r.kat && (r.kat.includes('zwei') || r.kat.incl
 function planPers(h, date, r) { const e = r && entryFor(h, date); return (e && e.r === r.id && +e.n) || defPers(r); }
 function persFor(h, date, r) { return Math.max(1, Math.min(30, Math.round(+h.pers[date] || planPers(h, date, r)))); }
 function isCooked(h, date, rid) { return !!(h.eintraege[ekey(date, rid)] || {}).gekocht; }
-function niceRound(m, e) {
+function niceRound(m, e, halb) { // halb: das Rezept rechnet selbst mit halben Stücken
   if (e === 'g' || e === 'ml') return m >= 100 ? Math.round(m / 10) * 10 : Math.max(5, Math.round(m / 5) * 5);
   if (e === 'kg' || e === 'l') return Math.max(0.1, Math.round(m * 10) / 10);
   if (e === 'dl') return Math.max(0.5, Math.round(m * 2) / 2);
   if (e === 'EL' || e === 'TL') return Math.max(0.5, Math.round(m * 2) / 2);
+  if (halb) return Math.max(0.5, Math.ceil(m * 2 - 0.3) / 2);
   return Math.max(1, Math.ceil(m - 0.15)); // Stück, Packungen, Gläser, Scheiben, Portionen: ganze Zahlen
 }
 // Zutaten für diesen Tag: auf die Portionen umgerechnet, eigene Mengen der Familie gehen vor (nur dieses Mal > immer > Rezept)
 function zutatenFor(h, date, r) {
   const n = persFor(h, date, r); const T = h.mengen.tag[ekey(date, r.id)] || {}, R = h.mengen.rez[r.id] || {}; const seen = {};
-  const scale = (m, p, e) => (m === 0 || n === p ? m : niceRound(m * n / p, e));
+  const scale = (m, p, e) => (m === 0 || n === p ? m : niceRound(m * n / p, e, m % 1 !== 0));
   return r.zutaten.map((z) => {
     const k0 = nkey(z.name); seen[k0] = (seen[k0] || 0) + 1; const zk = seen[k0] > 1 ? k0 + '#' + seen[k0] : k0;
     const o = z.immer ? null : T[zk] || R[zk];
@@ -321,8 +342,28 @@ function stats(h) { // pro Rezept: beste Bewertung, zuletzt gekocht
   }
   return s;
 }
-function twins(id) { const t = norm(rez(id).titel); return Object.keys(S.woche.rezepte).filter((k) => norm(S.woche.rezepte[k].titel) === t); } // gleiche Gerichte aus verschiedenen Wochen
-function isFav(h, rid, st) { if (h.weg[rid]) return false; if (h.fav && h.fav[rid] !== undefined) return h.fav[rid]; return ((st || stats(h))[rid] || {}).sterne === 3; }
+let twinOf = null, twinMap = null;
+function twins(id) { // gleiche Gerichte aus verschiedenen Wochen
+  if (twinOf !== S.woche) { twinOf = S.woche; twinMap = new Map(); for (const [k, r] of Object.entries(S.woche.rezepte)) { const t = norm(r.titel); if (!twinMap.has(t)) twinMap.set(t, []); twinMap.get(t).push(k); } }
+  return twinMap.get(norm(rez(id).titel)) || [id];
+}
+// Ein Urteil pro Gericht statt Sterne, Herz und Streichen: 'lieb' | 'gern' | 'nie' | null. Gespeichert wie bisher (fav, weg, sterne 3/2/1), damit alte Daten weiter gelten.
+const URTEIL = [['lieb', '♥ Liebling', 3], ['gern', 'Gern wieder', 2], ['nie', 'Nicht mehr', 1]];
+function urteil(h, rid, st) {
+  const t = twins(rid); if (t.some((i) => h.weg[i])) return 'nie';
+  if (t.some((i) => h.fav[i] === true)) return 'lieb'; if (t.some((i) => h.fav[i] === false)) return 'gern';
+  st = st || stats(h); const s = Math.max(...t.map((i) => (st[i] || {}).sterne || 0)); return s === 3 ? 'lieb' : s === 2 ? 'gern' : null;
+}
+function isFav(h, rid, st) { return urteil(h, rid, st) === 'lieb'; }
+function urteilSnap(h, rids, key) { return JSON.stringify([rids.map((i) => [h.fav[i] ?? null, !!h.weg[i]]), key ? (h.eintraege[key] || {}).sterne ?? null : null]); }
+function urteilSeg(v, attr) { return '<div class="seg eq" role="group" aria-label="Wie wars?">' + URTEIL.map(([k, l]) => '<button ' + attr + '="urteil" data-v="' + k + '" aria-pressed="' + (v === k) + '">' + l + '</button>').join('') + '</div>'; }
+function setUrteil(rid, v, key) { // nochmals antippen = Urteil weg
+  const h = H(); const t = twins(rid); const neu = urteil(h, rid) === v ? null : v; const st = neu ? URTEIL.find((x) => x[0] === neu)[2] : null;
+  const op = { t: 'urteil', key, st, set: t.map((r) => ({ r, fav: neu === 'lieb' ? true : neu ? false : null, weg: neu === 'nie' })) };
+  const w = clone(h); applyOp(w, clone(op));
+  commit([op], rez(rid).titel + ': ' + (neu === 'lieb' ? 'bei den Lieblingen' : neu === 'gern' ? 'gern wieder' : neu === 'nie' ? 'wird nicht mehr vorgeschlagen' : 'ohne Bewertung'),
+    [{ t: 'urteil', key, nur: urteilSnap(w, t, key), st: key ? (h.eintraege[key] || {}).sterne ?? null : null, set: t.map((r) => ({ r, fav: h.fav[r] ?? null, weg: !!h.weg[r] })) }]);
+}
 function placedOn(h, rid, skip) { for (let i = -3; i < 60; i++) { const d = addDays(today(), i); if (d === skip) continue; const e = entryFor(h, d); if (e && e.t === 'r' && e.r === rid) return true; } return false; }
 function offenList(h) {
   const ids = new Set(S.woche.offen || []);
@@ -339,7 +380,7 @@ function setDay(date, e, msg) {
   if (before && before.t === 'r' && isCooked(h, date, before.r)) { toast('Schon gekocht – zuerst «Gekocht» zurücknehmen'); return; }
   const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedOn(h, before.r, date) && !isCooked(h, date, before.r);
   const alt = h.pers[date]; const neu = alt != null && ne && ne.t === 'r' && !(before && before.r === ne.r);
-  commit([{ t: 'kal', date, e: ne }].concat(neu ? [{ t: 'pers', date, n: null }] : []), msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }].concat(neu ? [{ t: 'pers', date, n: alt, basis: -1 }] : []));
+  commit([{ t: 'kal', date, e: ne }].concat(neu ? [{ t: 'pers', date, n: null, rid: ne.r }] : []), msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }].concat(neu ? [{ t: 'pers', date, n: alt, basis: -1 }] : []));
 }
 function moveDay(from, to, silentSame) {
   if (from === to) return;
@@ -350,8 +391,8 @@ function moveDay(from, to, silentSame) {
   const note = b && b.claude && b.t === 'aus'; const src = claudeEntry(from);
   const nb = b && !note ? plain(b) : { t: 'leer' }; if (nb.t === 'r') nb.moved = true; nb.hid = hidOf(from);
   if (nb.t === 'leer' && (!src || src.t === 'aus')) nb.t = '_del';
-  commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb }], 'Verschoben auf ' + shortDate(to) + (b && !note ? ' (getauscht)' : ''),
-    [{ t: 'kals', set: [{ date: to, e: rawKal(h, to), nur: JSON.stringify(na) }, { date: from, e: rawKal(h, from), nur: nb.t === '_del' ? 'null' : JSON.stringify(nb) }] }]);
+  commit([{ t: 'swap', a: from, b: to, ea: sig(a), eb: sig(b), na, nb, mit: true }], 'Verschoben auf ' + shortDate(to) + (b && !note ? ' (getauscht)' : ''),
+    [{ t: 'kals', mit: [from, to], set: [{ date: to, e: rawKal(h, to), nur: JSON.stringify(na) }, { date: from, e: rawKal(h, from), nur: nb.t === '_del' ? 'null' : JSON.stringify(nb) }] }]);
 }
 function sig(e) { return e ? (e.t + ':' + (e.r || e.text || '')) : ''; }
 function entryTitle(e) {
@@ -362,13 +403,17 @@ function entryTitle(e) {
 }
 function entryMeta(h, date, e) {
   if (!e) return 'antippen zum Planen';
-  if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = persFor(h, date, r); if (p !== defPers(r) || p !== 3) bits.push(p + ' Portionen'); return bits.filter(Boolean).join(' · '); }
+  if (e.t === 'r') { const r = rez(e.r); const bits = [r.zeit]; if (e.moved) bits.push('verschoben' + (e.reste ? ' – Reste prüfen' : '')); else if (e.reste) bits.push(e.reste); const p = persFor(h, date, r); if (p !== defPers(r) || p !== 3) bits.push(p + ' Portionen'); const f = (S.woche.frei || {})[date]; if (/^Ferien/.test(f || '')) bits.push(f); return bits.filter(Boolean).join(' · '); }
   if (e.t === 'wunsch') return 'Claude plant das bei der nächsten Planung';
   if (e.t === 'eigen') return 'eigenes Gericht';
   if (e.claude) return date < today() ? '' : 'antippen zum Planen';
   return e.t === 'aus' ? 'kein Kochen' : '';
 }
-function mittagFor(h, date) { const m = (S.woche.mittag || {})[date]; if (!m) return ''; const y = addDays(date, -1); return (h.kal && h.kal[y]) || (h.kal && h.kal[date] && h.kal[date].t !== 'r') ? '' : m; }
+function mittagFor(h, date) { // Claudes Text, solange der Vorabend noch so geplant ist – sonst der Rest vom Vorabend, wenn er für mittags gedacht ist
+  const y = addDays(date, -1), e = entryFor(h, y), m = (S.woche.mittag || {})[date]; const ck = claudeEntry(y);
+  if (m && sig(e) === sig(ck) && !(h.kal[date] && h.kal[date].t !== 'r')) return m;
+  return e && e.t === 'r' && !e.moved && new RegExp('\\b' + WT[pd(date).getDay()] + '\\b.*Mittag').test(e.reste || '') ? 'Rest ' + rez(e.r).titel : '';
+}
 function missing(h, date) {
   const r = dishFor(h, date); if (!r || isCooked(h, date, r.id) || date < today()) return false;
   return zutatenFor(h, date, r).some((z) => ['fehlt', 'wenig'].includes(zStatus(h, z, date)));
@@ -384,17 +429,20 @@ function gekocht(date, r, ohne) {
     }); return;
   }
   if (!ohne) { // geliefert, aber noch nicht ausgepackt: sonst wäre Aufgegessenes nachher wieder im Vorrat
-    const k = zutatenFor(h, date, r).filter((z) => zStatus(h, z, date) === 'kommt').flatMap((z) => kommt(h, z.name, today()));
-    if (k.length) { sheet('Zuerst auspacken?', '<p class="muted">' + esc([...new Set(k.map((x) => x.name))].join(', ')) + ' aus der Lieferung ' + (k.length > 1 ? 'sind' : 'ist') + ' noch nicht im Vorrat.</p><button class="btn primary" data-x="aus">Lieferung auspacken</button><button class="btn line" data-x="ohne">Nur als gekocht markieren</button>', (b) => {
+    const k = zutatenFor(h, date, r).filter((z) => zStatus(h, z, date) === 'kommt').flatMap((z) => kommt(h, z.name, today(), kochGleich));
+    if (k.length) { sheet('Zuerst auspacken?', '<p class="muted">' + esc([...new Set(k.map((x) => x.name))].join(', ')) + ' aus der Lieferung ' + (k.length > 1 ? 'sind' : 'ist') + ' noch nicht im Vorrat.</p><button class="btn primary" data-x="aus">Lieferung auspacken</button><button class="btn line" data-x="ohne">Trotzdem gekocht</button>', (b) => {
       if (b.dataset.x === 'aus') return openLieferung(k[0].am || '', () => gekocht(date, r)); closeLayer(); gekocht(date, r, true); }); return; }
+    const l = [...new Set(zutatenFor(h, date, r).filter((z) => zStatus(h, z, date) === 'liste').flatMap((z) => aufListe(h, z.name, kochGleich)))];
+    if (l.length) { sheet('Schon eingekauft?', '<p class="muted">' + esc(l.map((x) => x.name).join(', ')) + (l.length > 1 ? ' stehen' : ' steht') + ' noch auf der Einkaufsliste.</p><button class="btn primary" data-x="ja">Ja, abhaken</button><button class="btn line" data-x="ohne">Nein, bleibt auf der Liste</button>', (b) => {
+      closeLayer(); if (b.dataset.x === 'ja') { const w = H(); let ops = []; for (const it of l) { const c = w.einkauf.find((x) => x.id === it.id); if (!c) continue; const [o] = kaufOps(w, c); for (const op of o) applyOp(w, op); ops = ops.concat(o); } if (ops.length) commit(ops); } gekocht(date, r, true); }); return; }
   }
   const abzug = []; const work = clone(h);
   for (const z of zutatenFor(h, date, r)) {
     if (z.immer || z.menge === 0) continue;
-    const v = matchVorrat(work, z.name); if (!v || v.status === 'leer') continue;
-    if (z.ganz) { abzug.push({ itemId: v.id, leer: true }); v.status = 'leer'; v.menge = null; continue; }
-    if (v.menge != null && z.menge != null && sameDim(v.einheit, z.einheit)) {
-      const take = Math.min(toBase(v.menge, v.einheit)[0], toBase(z.menge, z.einheit)[0]);
+    let need = z.menge != null ? toBase(z.menge, z.einheit)[0] : 0;
+    for (const v of vorratFuer(work, z.name)) {
+      if (v.menge == null || need <= 1e-9 || !sameDim(v.einheit, z.einheit)) break; // Menge unbekannt: nichts abziehen
+      const take = Math.min(toBase(v.menge, v.einheit)[0], need); need -= take;
       const d = -r3(fromBase(take, v.einheit)); abzug.push({ itemId: v.id, d, e: v.einheit }); applyDelta(v, d, v.einheit);
     }
   }
@@ -416,7 +464,7 @@ function mengeOp(h, date, r, z, m, e, immer) { // m = null: wieder wie im Rezept
   const un = Object.assign({}, op, { vor: JSON.stringify([op.tag, op.rez]), tag: T, rez: R });
   const en = h.eintraege[key];
   if (en && en.gekocht && z.menge != null && !z.ganz) { // nach dem Kochen berichtigt: Vorrat nachbuchen
-    const it = matchVorrat(h, z.name); const ab = it ? (en.abzug || []).filter((d) => d.itemId === it.id && !d.leer) : [];
+    const it = h.vorrat.find((x) => kochGleich(x.name, z.name) && (en.abzug || []).some((d) => d.itemId === x.id && !d.leer)); const ab = it ? en.abzug.filter((d) => d.itemId === it.id && !d.leer) : [];
     const w = clone(h); applyOp(w, clone(op)); const nz = zutatenFor(w, date, r).find((x) => x.zk === z.zk);
     if (ab.length && nz.menge != null && sameDim(ab[0].e, nz.einheit) && sameDim(z.einheit, nz.einheit)) {
       const weg = -ab.reduce((s, d) => s + toBase(d.d, d.e)[0], 0); const alt = Math.min(weg, toBase(z.menge, z.einheit)[0]);
@@ -433,18 +481,19 @@ function openMenge(date, r, i) {
   const body = () => '<div class="stepper big"><button data-x="-" aria-label="weniger">−</button><span>' + esc(m ? fmtNum(m) + ' ' + e : 'weglassen') + '</span><button data-x="+" aria-label="mehr">+</button></div>' +
     (us.length ? '<div class="seg">' + us.map((u) => '<button data-x="u" data-u="' + u + '" aria-pressed="' + (e === u) + '">' + u + '</button>').join('') + '</div>' : '');
   sheet(z.name, '<p class="muted">Für ' + persFor(H(), date, r) + ' Portionen' + (orig.menge != null && z.ang ? ' · im Rezept ' + esc(fmtQty(niceRound(orig.menge * persFor(H(), date, r) / r.portionen, orig.einheit), orig.einheit)) : '') + '</p><div id="mgBody">' + body() + '</div>' +
-    '<button class="btn primary" data-x="tag">Nur dieses Mal</button><button class="btn line" data-x="immer">Immer so im Rezept</button>' +
+    '<button class="btn primary" data-x="tag">Nur dieses Mal</button><button class="btn line" data-x="immer">Immer so im Rezept</button>' + (z.menge === 0 ? '' : '<button class="linkbtn" data-x="null">Dieses Mal weglassen</button>') +
     (z.ang ? '<button class="linkbtn" data-x="reset">Wieder wie im Rezept</button>' : ''), (b) => {
     const x = b.dataset.x;
     if (x === '-' || x === '+') { const dir = x === '+' ? 1 : -1; m = Math.max(0, r3(m + dir * mStep(m, e, dir))); $('#mgBody').innerHTML = body(); return; }
     if (x === 'u') { e = b.dataset.u; m = e === 'g' ? 100 : 1; $('#mgBody').innerHTML = body(); return; }
-    closeLayer(); const h = H(); const cur = zutatenFor(h, date, r)[i];
+    if (x === 'null') m = 0; closeLayer(); const h = H(); const cur = zutatenFor(h, date, r)[i];
     const [op, un] = mengeOp(h, date, r, cur, x === 'reset' ? null : m, e, x === 'immer');
     commit([op], z.name + (x === 'reset' ? ' wieder wie im Rezept' : ': ' + (m ? fmtNum(m) + ' ' + e : 'weggelassen') + (x === 'immer' ? ' · immer' : '')) + (op.nb ? ' · Vorrat berichtigt' : ''), [un]);
   });
 }
+const LOEFFEL = /^(EL|TL|Zehen?|Scheiben?|Prisen?|Msp\.?)$/i; // so kauft man nicht ein: nur der Name kommt auf die Liste
 function bedarfOp(h, z, src, date) { // was noch fehlt (bei «wenig» nur die Differenz); src verhindert Doppeltes von zwei Handys
-  const e = z.einheit || ''; const rest = fehlmenge(h, z, date); const m = rest == null ? null : niceRound(fromBase(rest, e), e);
+  const e = z.einheit || ''; const rest = fehlmenge(h, z, date); const q = rest == null || LOEFFEL.test(e) ? null : fromBase(rest, e); let m = q == null ? null : niceRound(q, e); if (m != null && m < q - 1e-9) m = r3(m + (e === 'g' || e === 'ml' ? (q >= 100 ? 10 : 5) : e === 'kg' || e === 'l' ? 0.1 : 0.5)); // aufrunden, nie zu knapp
   return { t: 'ek.add', item: { id: uid(), name: z.name, menge: m, einheit: m != null ? e : '', kat: katFor(h, z.name), src: aufListe(h, z.name).length ? src + '#' + (aufListe(h, z.name)[0].menge ?? '') : src } };
 }
 function fehlendAufListe(date, r) {
@@ -454,7 +503,7 @@ function fehlendAufListe(date, r) {
   commit(ops, ops.length + ' Zutaten auf der Liste', ops.map((o) => addUndo(h, o.item)));
 }
 // Rückgängig fürs Dazutun: neue Zeile weg, oder bei einer bestehenden nur die dazugekommene Menge
-function addUndo(h, item) { const ex = findByName(h.einkauf.filter((x) => !x.migros), item.name); if (!ex) return { t: 'ek.del', itemId: item.id }; return item.menge != null && ex.menge != null && sameDim(ex.einheit, item.einheit) ? { t: 'ek.minus', itemId: ex.id, d: item.menge, e: item.einheit } : { t: 'ek.set', itemId: ex.id, patch: { menge: ex.menge ?? null, einheit: ex.einheit || '' } }; }
+function addUndo(h, item) { const ex = findByName(h.einkauf.filter((x) => !x.migros), item.name); if (!ex) return { t: 'ek.del', itemId: item.id, d: item.menge ?? null, e: item.einheit || '' }; return item.menge != null && ex.menge != null && sameDim(ex.einheit, item.einheit) ? { t: 'ek.minus', itemId: ex.id, d: item.menge, e: item.einheit } : { t: 'ek.set', itemId: ex.id, patch: { menge: ex.menge ?? null, einheit: ex.einheit || '' } }; }
 
 // ---------- Heute ----------
 function renderHeute(h) {
@@ -469,10 +518,10 @@ function renderHeute(h) {
     '<div class="strip">' + strip + '</div>' + (anyMiss ? '<p class="legend"><i></i>fehlt noch etwas</p>' : '') + (date === today() ? [...new Set(h.einkauf.filter((x) => x.migros && x.am && x.am <= today()).map((x) => x.am))].sort().map((am) => '<div class="card lief"><div class="lh"><b>Lieferung ' + (am === today() ? 'heute' : shortDate(am) + ' schon da?') + '</b><button class="btn small primary" data-act="lieferung" data-am="' + am + '">Auspacken</button></div></div>').join('') : '');
   const mit = mittagFor(h, date);
   if (!r) {
-    const t = e ? entryTitle(e) : 'Noch nichts geplant';
+    const t = e ? entryTitle(e) : date < today() ? 'Nichts eingetragen' : 'Noch nichts geplant';
     html += '<div class="card"><div class="eyebrow">Abendessen</div><div class="dish-title">' + esc(t) + '</div>' +
       (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
-      '<div class="row2">' + (!e || e.t === 'wunsch' || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + 'Rezept aussuchen</button>' : '') +
+      '<div class="row2">' + ((!e && date >= today()) || (e && e.t === 'wunsch') || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + 'Rezept aussuchen</button>' : '') +
       '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
     if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
     $('#view').innerHTML = html; return;
@@ -481,10 +530,9 @@ function renderHeute(h) {
   const zs = zutatenFor(h, date, r).map((z) => ({ z, s: z.menge === 0 ? 'weg' : en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z, date) }));
   const need = zs.filter((x) => x.s !== 'immer' && x.s !== 'weg'); const ok = need.filter((x) => x.s === 'da').length;
   const nMiss = zs.filter((x) => x.s === 'fehlt' || x.s === 'wenig').length;
-  const fav = isFav(h, r.id);
-  html += '<div class="card"><div class="ctop"><div class="eyebrow">Abendessen</div>' +
-    '<button class="iconbtn fav" data-act="fav" data-r="' + esc(r.id) + '" aria-pressed="' + fav + '" aria-label="' + (fav ? 'Aus den Lieblingen entfernen' : 'Zu den Lieblingen') + '">' + (fav ? ICON.heartOn : ICON.heart) + '</button></div>' +
-    '<div class="dish-title">' + esc(r.titel) + '</div>' + (r.untertitel ? '<p class="sub">' + esc(r.untertitel) + '</p>' : '') +
+  const fav = isFav(h, r.id); const andere = (z, s) => { const v = s === 'da' || s === 'wenig' ? vorratFuer(h, z.name)[0] : null; return v && SORTE[nkey(v.name)] && !same(v.name, z.name) ? v.name : ''; };
+  html += '<div class="card"><div class="eyebrow">Abendessen</div>' +
+    '<div class="dish-title">' + (fav ? '<i class="hrt" role="img" aria-label="Liebling">♥</i> ' : '') + esc(r.titel) + '</div>' + (r.untertitel ? '<p class="sub">' + esc(r.untertitel) + '</p>' : '') +
     '<div class="chips">' + [r.zeit, r.methode].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') +
     (e.moved ? '<span class="chip warm">verschoben' + (e.reste ? ' – Reste-Hinweis prüfen' : '') + '</span>' : e.reste ? '<span class="chip warm">' + esc(e.reste) + '</span>' : '') + '</div>' +
     (en.gekocht ? '' : '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-act="pers" data-d="-1" aria-label="eine Portion weniger">−</button><span>' + pers + '</span><button data-act="pers" data-d="1" aria-label="eine Portion mehr">+</button></div></div>') +
@@ -492,29 +540,28 @@ function renderHeute(h) {
     '<div class="row2">' + (date <= today() ? '<button class="btn line" data-act="gekocht" aria-label="' + (en.gekocht ? 'Gekocht – antippen zum Zurücknehmen' : 'Als gekocht markieren') + '" aria-pressed="' + !!en.gekocht + '">' + (en.gekocht ? ICON.check + ' Gekocht' : 'Gekocht') + '</button>' : '') +
     '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
   if (mit) html += '<div class="mittag">Mittag <b>' + esc(mit) + '</b></div>';
+  let rate = ''; if (en.gekocht || date <= today()) {
+    const seg = (field, opts, lab) => '<div class="seg eq" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (en[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
+    rate = '<div class="card rate"><h2 class="sec">Wie wars?</h2>' + urteilSeg(urteil(h, r.id), 'data-act') +
+      '<div class="lab">Kind hat gegessen</div>' + seg('kind', [['gut', 'alles', 'Kind hat alles gegessen'], ['teils', 'teils', 'Kind hat teilweise gegessen'], ['nicht', 'nichts', 'Kind hat nichts gegessen']], 'Kind') +
+      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(date, r.id)) + '" placeholder="z. B. weniger Salz, Menge war zu viel">' + esc(en.notiz || '') + '</textarea></div>';
+  }
+  if (en.gekocht) html += rate; // nach dem Kochen gleich oben, sonst ganz unten
   html += '<h2 class="sec">Zutaten <small>' + (en.gekocht ? 'verwendet · ' + pers + ' Portionen' : ok + ' von ' + need.length + ' da') + '</small></h2>' +
     (nMiss >= 2 && !en.gekocht ? '<button class="btn line" data-act="fehlend">' + ICON.einkauf + ' Fehlendes auf die Liste (' + nMiss + ')</button>' : '') + '<div class="ing">' +
     zs.map(({ z, s }, i) => {
       const lab = { wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', kommt: 'kommt ' + liefTag((kommt(h, z.name, date)[0] || {}).am), immer: 'immer da' }[s];
       const btn = s === 'fehlt' || s === 'wenig';
-      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div>' +
+      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + (andere(z, s) ? '<span>ihr habt ' + esc(andere(z, s)) + '</span>' : '') + '</div>' +
         (z.immer ? '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>'
           : '<button class="qty' + (z.ang ? ' ang' : '') + '" data-act="menge" data-i="' + i + '" aria-label="' + esc(z.name) + ', Menge ändern">' + esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || 'Menge') + '</button>') +
         (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>'
           : s === 'da' ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
     }).join('') + '</div>';
-  if (zs.some((x) => !x.z.immer)) html += '<p class="muted small">Menge antippen zum Anpassen.</p>';
   html += steamerHtml(r);
   html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div>' + persNote(r, pers, zs.map((x) => x.z)) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
     (r.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
-  if (en.gekocht || date <= today()) {
-    const seg = (field, opts, lab) => '<div class="seg" role="group" aria-label="' + lab + '">' + opts.map(([v, l, al]) => '<button data-act="rate" data-f="' + field + '" data-v="' + v + '" aria-pressed="' + (en[field] === v ? 'true' : 'false') + '"' + (al ? ' aria-label="' + al + '"' : '') + '>' + l + '</button>').join('') + '</div>';
-    html += '<div class="card rate"><h2 class="sec">Bewertung</h2>' +
-      '<div class="lab">Wie wars?</div>' + seg('sterne', [[1, '★', '1 Stern'], [2, '★★', '2 Sterne'], [3, '★★★', '3 Sterne – kommt zu den Lieblingen']], 'Sterne') +
-      '<div class="lab">Kind hat gegessen</div>' + seg('kind', [['gut', 'alles', 'Kind hat alles gegessen'], ['teils', 'teils', 'Kind hat teilweise gegessen'], ['nicht', 'nichts', 'Kind hat nichts gegessen']], 'Kind') +
-      '<label class="lab" for="notiz">Notiz</label><textarea id="notiz" data-key="' + esc(ekey(date, r.id)) + '" placeholder="z. B. weniger Salz, Menge war zu viel">' + esc(en.notiz || '') + '</textarea>' +
-      '<button class="linkbtn left" data-act="weg">' + (h.weg[r.id] ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen') + '</button></div>';
-  }
+  if (!en.gekocht) html += rate;
   $('#view').innerHTML = html;
 }
 function steamerHtml(r) { return r.steamer.length ? '<div class="steamer"><div class="h">Steamer · Dämpfen 100 °C</div>' + r.steamer.map((s) => '<b>' + esc(s[0]) + '</b><span>' + esc(s[1]) + '</span>').join('') + '</div>' : ''; }
@@ -527,7 +574,7 @@ function renderWoche(h) {
   S.wkSlots = ds.map((d) => entryFor(h, d));
   let html = '<div class="pnav"><button class="iconbtn" data-act="wk" data-d="-1" aria-label="Vorherige Woche">' + ICON.left + '</button>' +
     '<div class="lbl"><b>KW ' + kwNum(S.wk) + '</b><span>' + pd(ds[0]).getDate() + '. ' + (pd(ds[0]).getMonth() !== pd(ds[6]).getMonth() ? MON[pd(ds[0]).getMonth()].slice(0, 3) + ' ' : '') + '– ' + pd(ds[6]).getDate() + '. ' + MON[pd(ds[6]).getMonth()] +
-    (S.wk === weekStart(today()) ? ' · diese Woche' : S.wk === weekStart(addDays(today(), 7)) ? ' · nächste Woche' : '') + (cur ? '' : ' · <button class="linkbtn" data-act="wktoday">' + (pd(today()).getDay() % 6 === 0 ? 'zu nächster Woche' : 'zu heute') + '</button>') + '</span></div>' +
+    (cur ? (S.wk === weekStart(today()) ? ' · diese Woche' : ' · nächste Woche') : ' · <button class="linkbtn" data-act="wktoday">' + (pd(today()).getDay() % 6 === 0 ? 'zu nächster Woche' : 'zu heute') + '</button>') + '</span></div>' +
     '<button class="iconbtn" data-act="wk" data-d="1" aria-label="Nächste Woche">' + ICON.right + '</button></div>';
   html += '<div class="wk" id="wk">' + ds.map((d) => { const x = pd(d); return '<div class="d' + (d === today() ? ' today' : '') + '"><span>' + WT[x.getDay()] + '</span><b>' + x.getDate() + '</b></div>'; }).join('') +
     '<div class="cards" id="wkCards" style="grid-row: 1 / span 7">' + cardsHtml(h, S.wkSlots, ds) + '</div></div>' +
@@ -543,7 +590,7 @@ function cardsHtml(h, slots, ds) {
     const en = r ? h.eintraege[ekey(d, r.id)] || {} : {}; const done = !!en.gekocht; const past = d < today();
     const cls = !e ? ' free' : e.t === 'wunsch' ? ' wish' : e.t === 'aus' ? ' out' : e.t === 'eigen' ? ' own' : '';
     return '<div class="c' + cls + (done ? ' done' : '') + (past ? ' past' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + (e || !past ? esc(entryMeta(h, d, e)) : '') + '</span></button>' +
-      (done ? '<span class="tag">' + (en.sterne ? '★'.repeat(Math.min(3, en.sterne)) : 'gekocht') + '</span>' : '') + (e && !fixedDay(h, d, e) && !(e.claude && e.t === 'aus') ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
+      (done ? '<span class="tag">' + (isFav(h, r.id) ? '<i class="hrt">♥</i> ' : '') + 'gekocht' + '</span>' : '') + (e && !fixedDay(h, d, e) && !(e.claude && e.t === 'aus') ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
   }).join('');
 }
 let drag = null, press = null;
@@ -649,29 +696,29 @@ const FILTER = [['saison', 'Jetzt Saison', (x) => x.sais === 1], ['fast', '≤ 2
   ['rest', 'Gut für Reste', (x) => x.r.rest === true], ['frisch', 'Ohne Reste', (x) => x.r.rest === false]];
 function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss wählen
   const h = H(); const st = stats(h); const off = new Set(offenList(h)); const vm = new Map(); // Vorrat und Bestelltes zusammengezählt
-  for (const v of h.vorrat.filter((x) => x.status !== 'leer').concat(h.einkauf.filter((x) => x.migros && (!date || !x.am || x.am <= date)))) {
-    const k = nkey(synonym(v.name) || v.name), p = vm.get(k);
-    vm.set(k, !p ? v : p.menge == null || v.menge == null || !sameDim(p.einheit, v.einheit) ? { menge: null } : { menge: fromBase(toBase(p.menge, p.einheit)[0] + toBase(v.menge, v.einheit)[0], p.einheit), einheit: p.einheit });
-  }
+  const add = (name, v) => { const k = kkey(name), p = vm.get(k);
+    vm.set(k, !p ? v : p.menge == null || v.menge == null || !sameDim(p.einheit, v.einheit) ? { menge: null } : { menge: fromBase(toBase(p.menge, p.einheit)[0] + toBase(v.menge, v.einheit)[0], p.einheit), einheit: p.einheit }); };
+  for (const v of h.vorrat.filter((x) => x.status !== 'leer').concat(h.einkauf.filter((x) => x.migros && (!date || !x.am || x.am <= date)))) add(v.name, v);
+  for (let d = today(); date && d < date; d = addDays(d, 1)) { const r = dishFor(h, d); if (r && !isCooked(h, d, r.id)) for (const z of zutatenFor(h, d, r)) { const p = vm.get(kkey(z.name)); if (!z.immer && z.menge && p && p.menge != null && sameDim(p.einheit, z.einheit)) add(z.name, { menge: -z.menge, einheit: z.einheit }); } } // was frühere Tage brauchen, ist nicht mehr da
   const planned = {}; for (let i = -1; i < 30; i++) { const d = addDays(today(), i); const e = entryFor(h, d); if (e && e.t === 'r' && !planned[e.r]) planned[e.r] = d; }
-  const hat = (z, f) => { const v = vm.get(nkey(z.name)) || (synonym(z.name) && vm.get(nkey(synonym(z.name)))); return v && (v.menge == null || z.menge == null || !sameDim(v.einheit, z.einheit) || toBase(v.menge, v.einheit)[0] >= toBase(z.menge * f, z.einheit)[0] - 1e-9); };
+  const hat = (z, f) => { const v = vm.get(kkey(z.name)); return v && (v.menge == null || z.menge == null || !sameDim(v.einheit, z.einheit) || toBase(v.menge, v.einheit)[0] >= toBase(z.menge * f, z.einheit)[0] - 1e-9); };
   const monat = pd(date || today()).getMonth() + 1;
   const byT = new Map(); // gleicher Titel nur einmal: die eingeordnete, zuletzt gekochte Fassung
   for (const [id, r] of Object.entries(S.woche.rezepte)) {
-    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), weg: !!h.weg[id], sais: !r.saison.length ? 0 : r.saison.includes(monat) ? 1 : -1, fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, defPers(r) / r.portionen)).map((z) => z.name) };
+    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), weg: urteil(h, id, st) === 'nie', sais: !r.saison.length ? 0 : r.saison.includes(monat) ? 1 : -1, fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, defPers(r) / r.portionen)).map((z) => z.name) };
     const k = norm(r.titel), p = byT.get(k); const rang = (y) => (y.r.kat.length ? '1' : '0') + (y.s.last || '');
-    if (p) { x.fav = p.fav = x.fav || p.fav; if ((p.s.sterne || 0) > (x.s.sterne || 0)) x.s = Object.assign({}, x.s, { sterne: p.s.sterne }); }
+    if (p) { if ((p.s.sterne || 0) > (x.s.sterne || 0)) x.s = Object.assign({}, x.s, { sterne: p.s.sterne }); }
     if (!p || rang(x) >= rang(p)) byT.set(k, x);
   }
   const all = [...byT.values()].sort((a, b) => (b.fav - a.fav) || a.r.titel.localeCompare(b.r.titel, 'de'));
   const inKat = { fav: (x) => x.fav && !x.weg, offen: (x) => off.has(x.id), alle: (x) => !x.weg, weg: (x) => x.weg }; for (const [k] of KATS) inKat[k] = (x) => !x.weg && x.r.kat.includes(k) && (k === 'zwei' || k === 'runde' || !x.r.kat.some((y) => y === 'zwei' || y === 'runde'));
-  const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch offen' : k === 'alle' ? 'Alle Rezepte' : k === 'weg' ? 'Gestrichene' : KATS.find((y) => y[0] === k)[2];
+  const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch offen' : k === 'alle' ? 'Alle Rezepte' : k === 'weg' ? 'Nicht mehr' : KATS.find((y) => y[0] === k)[2];
   const titel = date ? 'Was gibts am ' + shortDate(date) + '?' : 'Rezepte'; const fs = new Set(); let g = null, q = '', y = 0;
   const row = (x) => '<button class="r rowbtn" data-x="show" data-r="' + esc(x.id) + '"><span class="nm pl"><b>' + (x.fav ? '<i class="hrt" aria-label="Liebling">♥</i> ' : '') + esc(x.r.titel) + '</b><span>' +
     esc([x.r.zeit, x.sais === 1 ? 'jetzt Saison' : x.sais < 0 ? 'Saison ' + saisonText(x.r.saison) : '', planned[x.id] ? 'geplant ' + shortDate(planned[x.id]) : '', !x.fehlt.length ? 'alles da' : x.fehlt.length <= 2 ? 'fehlt ' + x.fehlt.join(', ') : x.r.untertitel].filter(Boolean).join(' · ')) + '</span></span></button>';
   const none = (t) => '<p class="empty">' + t + '</p>';
   const results = () => { const ws = norm(q).split(' ').filter(Boolean); const find = (v) => all.filter((x) => { if (x.weg) return false; const t = ' ' + norm(x.r.titel + ' ' + x.r.untertitel + ' ' + x.r.zutaten.map((z) => z.name).join(' ')); return ws.every((w) => t.includes(v + w)); });
-    let l = find(' '); if (!l.length) l = find(''); // zuerst Wortanfang: «Lauch» findet nicht «Knoblauch»
+    let l = find(' '); if (!l.length) l = find(''); const tt = (x) => ws.every((w) => (' ' + norm(x.r.titel)).includes(' ' + w)); l.sort((a, b) => tt(b) - tt(a)); // zuerst Wortanfang: «Lauch» findet nicht «Knoblauch»
     return l.length ? '<div class="list">' + l.map(row).join('') + '</div>' : none('Nichts gefunden für «' + esc(q) + '».'); };
   const tile = (k, em, l, sub) => { const n = all.filter(inKat[k]).length; return n || k === 'fav' ? '<button class="tile" data-x="g" data-g="' + k + '"><i aria-hidden="true">' + em + '</i><b>' + l + '</b><span>' + sub + '</span></button>' : ''; };
   const act = (b) => { const x = b.dataset.x;
@@ -681,7 +728,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     if (x === 'f') { const f = b.dataset.f; if (fs.has(f)) fs.delete(f); else { fs.add(f); if (f === 'rest') fs.delete('frisch'); if (f === 'frisch') fs.delete('rest'); } y = 0; return list(); }
     if (x === 'show') { y = $('#layer .sheet').scrollTop; return show(b.dataset.r); } };
   const home = () => {
-    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch offen', 'Geplant, nicht gekocht') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.filter(inKat.alle).length + ' Rezepte</button>' + (all.some(inKat.weg) ? '<button class="linkbtn" data-x="g" data-g="weg">Gestrichene (' + all.filter(inKat.weg).length + ')</button>' : '');
+    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch offen', 'Geplant, nicht gekocht') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.filter(inKat.alle).length + ' Rezepte</button>' + (all.some(inKat.weg) ? '<button class="linkbtn" data-x="g" data-g="weg">Nicht mehr (' + all.filter(inKat.weg).length + ')</button>' : '');
     sheet(titel, '<input class="txt" id="pkQ" placeholder="Gericht oder Zutat suchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search"><div id="pkB" class="pkb">' + (q.trim() ? results() : tiles()) + '</div>', act);
     $('#layer .sheet').classList.add('tall'); const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkB').innerHTML = q.trim() ? results() : tiles(); };
   };
@@ -691,26 +738,24 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     const jetzt = (x) => x.sais >= 0 || g === 'offen' || g === 'weg'; // ausserhalb der Saison: nicht versteckt, aber ganz unten
     const gr = ARTEN.map((a) => [a, l.filter((x) => x.r.art === a && jetzt(x))]).concat([['Gerade nicht Saison', l.filter((x) => !jetzt(x))]]).filter((e) => e[1].length);
     sheet(name(g), '<div class="seg">' + chips + '</div><div class="pkb">' + (gr.length ? gr.map(([a, xs]) => '<div class="grp">' + a + '</div><div class="list">' + xs.map(row).join('') + '</div>').join('')
-      : none(base.length ? 'Kein Rezept passt zu allen Filtern.</p><button class="linkbtn" data-x="f0">Filter zurücksetzen</button><p hidden>' : g === 'weg' ? 'Nichts gestrichen.' : 'Noch keine Lieblinge. Mit ★★★ oder dem Herz kommen Rezepte hierher.')) + '</div>', act, home);
+      : none(base.length ? 'Kein Rezept passt zu allen Filtern.</p><button class="linkbtn" data-x="f0">Filter zurücksetzen</button><p hidden>' : g === 'weg' ? 'Hier ist nichts.' : 'Noch keine Lieblinge. Was ihr als «Liebling» bewertet, kommt hierher.')) + '</div>', act, home);
     const s = $('#layer .sheet'); s.classList.add('tall'); s.scrollTop = y;
   };
   const show = (id) => {
-    const r = rez(id); const viele = r.kat.includes('runde'); let n = defPers(r), fav = (all.find((x) => x.id === id) || {}).fav; const back = () => (g ? list() : home());
-    const zl = () => r.zutaten.map((z) => { const f = n / r.portionen; const m = z.menge == null ? null : f === 1 ? z.menge : niceRound(z.menge * f, z.einheit);
+    const r = rez(id); const viele = r.kat.includes('runde'); let n = defPers(r); const back = () => (g ? list() : home());
+    const zl = () => r.zutaten.map((z) => { const f = n / r.portionen; const m = z.menge == null ? null : f === 1 ? z.menge : niceRound(z.menge * f, z.einheit, z.menge % 1 !== 0);
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
     const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
-    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : 'ganzes Jahr', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
+    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : '', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
       '<div class="persrow"><span>Portionen</span><div class="stepper"><button data-x="n" data-d="-1" aria-label="weniger">−</button><span id="pvN">' + pl() + '</span><button data-x="n" data-d="1" aria-label="mehr">+</button></div></div>' +
       '<div class="ing" id="pvZ">' + zl() + '</div>' + steamerHtml(r) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
-      '<button class="linkbtn" data-x="fav" aria-pressed="' + fav + '">' + (fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen') + '</button>' +
+      '<div id="pvU">' + urteilSeg(urteil(H(), id), 'data-x') + '</div>' +
       '<a class="linkbtn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(r.titel + ' Rezept') + '">Im Web vergleichen</a>' +
-      '<button class="linkbtn bad" data-x="weg">' + (H().weg[id] ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen') + '</button>' +
       '<div class="stick"><button class="btn primary" data-x="ok">' + (date ? 'Am ' + shortDate(date) + ' kochen' : 'Tag wählen') + '</button>' + (r.rest === true && !viele && date ? '<button class="btn line" data-x="dbl">Doppelt kochen, Rest am ' + shortDate(addDays(date, 1)) + '</button>' : '') + '</div>', (b) => {
       const x = b.dataset.x;
       if (x === 'back') return back();
       if (x === 'n') { n = Math.max(1, Math.min(30, n + +b.dataset.d * (viele ? 3 : 1))); $('#pvN').textContent = pl(); $('#pvZ').innerHTML = zl(); return; }
-      if (x === 'weg') { const on = !H().weg[id]; const rids = twins(id); const a = all.find((e) => e.id === id); if (a) a.weg = on; commit([{ t: 'weg', rids, on }]); b.textContent = on ? 'Gestrichen – wieder aufnehmen' : 'Rezept streichen'; return; }
-      if (x === 'fav') { fav = !fav; const a = all.find((e) => e.id === id); if (a) a.fav = fav; commit([{ t: 'fav', rid: id, on: fav }]); b.textContent = fav ? '♥ Ist bei den Lieblingen' : '♡ Zu den Lieblingen'; return; }
+      if (x === 'urteil') { setUrteil(id, b.dataset.v); const u = urteil(H(), id); const a = all.find((e) => e.id === id); if (a) { a.fav = u === 'lieb'; a.weg = u === 'nie'; } $('#pvU').innerHTML = urteilSeg(u, 'data-x'); return; }
       const e = { t: 'r', r: id }; const k = x === 'dbl' ? n * 2 : n; if (k !== defPers(r)) e.n = Math.min(30, k);
       if (x === 'dbl') e.reste = 'doppelt → ' + WT[pd(addDays(date, 1)).getDay()] + ' Mittag';
       if (!date) return openMove(null, id, e); closeLayer(); setDay(date, e, r.titel + ' am ' + shortDate(date));
@@ -722,7 +767,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
 
 // ---------- Kochmodus ----------
 let wakeLock = null, cookRedraw = null, cookKey = null, wantLock = false;
-async function lockScreen() { wantLock = true; try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { const wl = await navigator.wakeLock.request('screen'); if (!wantLock) { wl.release().catch(() => {}); return; } wakeLock = wl; wakeLock.addEventListener('release', () => { wakeLock = null; }); if (cookRedraw) cookRedraw(); const w = $('#wakeNote'); if (w) w.hidden = false; } } catch (e) { wakeLock = null; } }
+async function lockScreen() { wantLock = true; try { if ('wakeLock' in navigator && !wakeLock && document.visibilityState === 'visible') { const wl = await navigator.wakeLock.request('screen'); if (!wantLock) { wl.release().catch(() => {}); return; } wakeLock = wl; wakeLock.addEventListener('release', () => { wakeLock = null; }); if (cookRedraw) cookRedraw(); } } catch (e) { wakeLock = null; } }
 function unlockScreen() { wantLock = false; if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; } }
 function stepText(s) { return typeof s === 'string' ? s : s ? s.text : ''; }
 const STEPSTOP = new Set(['best', 'packung', 'oder', 'kleine', 'kleiner', 'grosse', 'grosser', 'frische', 'gekochte', 'gehackte', 'passierte', 'neuen', 'gleich', 'einfrieren', 'servieren', 'stangen', 'scheiben', 'nature', 'migros', 'alnatura', 'optigal', 'pelican', 'longobardi', 'bronzo', 'sole', 'fein', 'braun', 'atlantisch', 'tiefkuhler', 'annas', 'anna', 'fertig', 'assortiert']);
@@ -735,7 +780,7 @@ function stepZutaten(s, zs) { // Zutaten, die in diesem Schritt vorkommen
 }
 function openCook(date, r) {
   const pers = persFor(H(), date, r); let zs = zutatenFor(H(), date, r), offen = null; // offen: Zutat, deren Menge gerade angepasst wird
-  const steps = r.schritte, ck = ekey(date, r.id); let i = S.cookI && S.cookI[0] === ck && S.cookI[1] < steps.length - 1 ? S.cookI[1] : 0, lastNav = 0; let showZ = !steps.length;
+  const steps = r.schritte, ck = ekey(date, r.id); S.cookI = S.cookI || ls.get('cookI', null); let i = S.cookI && S.cookI[0] === ck && S.cookI[1] < steps.length - 1 ? S.cookI[1] : 0, lastNav = 0; let showZ = !steps.length;
   const zrow = (z) => { const nm = '<b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b>'; const q = esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : ''));
     if (z.immer || z.menge == null) return '<div>' + nm + '<span>' + q + '</span></div>';
     return offen === z.zk ? '<div class="off">' + nm + '<span class="stepper"><button data-c="m" data-d="-1" aria-label="' + esc(z.name) + ' weniger">−</button><span>' + q + '</span><button data-c="m" data-d="1" aria-label="' + esc(z.name) + ' mehr">+</button><button data-c="mok" aria-label="Fertig">' + ICON.check + '</button></span></div>'
@@ -753,10 +798,10 @@ function openCook(date, r) {
           '<p class="step">' + esc(stepText(steps[i])) + '</p>' + (i === 0 ? persNote(r, pers, zs) + steamerHtml(r) : '')) + '</div>' +
       (i === 0 && !showZ ? '<div class="wl">' + ICON.sun + (wakeLock ? 'Bildschirm bleibt an · wischen zum Blättern' : 'Wischen zum Blättern') + '</div>' : '') +
       '<div class="nav"><button class="btn back" data-c="back" ' + (i === 0 ? 'disabled' : '') + '>Zurück</button>' +
-      (last ? '<button class="btn next" data-c="close">Schliessen</button>' : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
+      (last && !showZ ? (date <= today() && !isCooked(H(), date, r.id) ? '<button class="btn next" data-c="fertig">Fertig gekocht</button>' : '<button class="btn next" data-c="close">Schliessen</button>') : '<button class="btn next" data-c="next">Weiter</button>') + '</div></div>';
     if (top && offen) $('#layer .body').scrollTop = top;
   };
-  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; S.cookI = [ck, i]; showZ = false; offen = null; draw(); } };
+  const go = (d) => { if (Date.now() - lastNav < 250) return; lastNav = Date.now(); const ni = i + d; if (ni >= 0 && ni < steps.length) { i = ni; S.cookI = [ck, i]; ls.set('cookI', S.cookI); showZ = false; offen = null; draw(); } };
   const close = () => { closeLayer(); if (S.tab !== 'einkauf') unlockScreen(); };
   cookKey = (e) => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') go(1); else if (e.key === 'ArrowLeft') go(-1); };
   draw(); focusSheet(); cookRedraw = draw; lockScreen(); document.addEventListener('keydown', cookKey);
@@ -768,7 +813,8 @@ function openCook(date, r) {
     if (c === 'mz' && Date.now() - lastNav > 400) { offen = b.dataset.k; draw(); }
     if (c === 'mok') { offen = null; lastNav = Date.now(); draw(); }
     if (c === 'm') { const h = H(); const z = zutatenFor(h, date, r).find((x) => x.zk === offen); if (!z) return; const dir = +b.dataset.d; commit([mengeOp(h, date, r, z, Math.max(0, r3(z.menge + dir * mStep(z.menge, z.einheit, dir))), z.einheit)[0]]); draw(); }
-    if (c === 'next') go(1);
+    if (c === 'next') { if (showZ && steps.length) { showZ = false; offen = null; lastNav = Date.now(); draw(); return; } go(1); } // aus «Alle Zutaten» zurück zum Schritt, nicht weiter
+    if (c === 'fertig' && Date.now() - lastNav >= 900) { close(); gekocht(date, r); $('#main').scrollTop = 0; return; }
     if (c === 'back') go(-1);
   });
   const layer = $('#layer'); let tx = 0, ty = 0;
@@ -780,8 +826,8 @@ function openCook(date, r) {
 function addEinkauf(name, menge, einheit) {
   name = String(name).trim(); if (!name) return;
   const h = H();
-  const item = { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) };
-  commit([{ t: 'ek.add', item }], name + ' auf der Liste' + (menge && onList(h, name) ? ' · ' + fmtQty(menge, einheit) + ' dazu' : ''), [addUndo(h, item)]);
+  const item = { id: uid(), name, menge: menge ?? null, einheit: einheit || '', kat: katFor(h, name) }; const ex = findByName(h.einkauf.filter((x) => !x.migros), name);
+  commit([{ t: 'ek.add', item }], name + ' auf der Liste' + (menge && ex ? (ex.menge == null || sameDim(ex.einheit, einheit) ? ' · ' + fmtQty(menge, einheit) + ' dazu' : ': jetzt ' + fmtQty(menge, einheit) + ' statt ' + fmtQty(ex.menge, ex.einheit)) : ''), [addUndo(h, item)]);
 }
 // Die zehn meistgebrauchten Artikel unter der Liste. Sie bleiben fest, bis man den Reiter neu öffnet –
 // so rutscht kein Vorschlag unter dem Finger weg; Angetipptes bekommt ein Häkchen.
@@ -804,14 +850,14 @@ function kaufOps(h, it, lieferung) {
 const buying = new Set(); let buyTimer = null;
 function toggleKauf(id) {
   if (buying.has(id)) buying.delete(id); else buying.add(id);
-  clearTimeout(buyTimer); if (buying.size) buyTimer = setTimeout(() => flushBuying(), 3000);
+  ls.set('buying', [...buying]); clearTimeout(buyTimer); if (buying.size) buyTimer = setTimeout(() => flushBuying(), 3000);
   render();
 }
 function flushBuying(silent) {
   clearTimeout(buyTimer); if (!buying.size) return;
   const h = H(); let ops = [], undo = [], names = [];
   for (const id of buying) { const it = h.einkauf.find((x) => x.id === id); if (!it) continue; const [o, u] = kaufOps(h, it); for (const op of o) applyOp(h, op); ops = ops.concat(o); undo = u.concat(undo); names.push(it.name); }
-  buying.clear(); if (!ops.length) { render(); return; }
+  buying.clear(); ls.set('buying', []); if (!ops.length) { render(); return; }
   lastAct = Date.now(); lastKey = 'kaufen|';
   commit(ops, silent ? null : names.length === 1 ? names[0] + ' ist im Vorrat' : names.length + ' Sachen im Vorrat', undo);
 }
@@ -896,7 +942,8 @@ function b64enc(str) { const bytes = new TextEncoder().encode(str); let bin = ''
 function gh(path, opt = {}) {
   const { owner, repo, token } = S.cfg;
   const headers = Object.assign({ Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' }, opt.headers || {});
-  return fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + path, Object.assign({}, opt, { headers, cache: 'no-store' }));
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 20000);
+  return fetch('https://api.github.com/repos/' + encodeURIComponent(owner) + '/' + encodeURIComponent(repo) + path, Object.assign({}, opt, { headers, cache: 'no-store', signal: ac.signal })).catch(() => { throw new Error('Keine Verbindung zu GitHub – Änderungen bleiben gespeichert und gehen später raus.'); }).finally(() => clearTimeout(to));
 }
 function httpErr(st) { return new Error(st === 401 ? 'Der Zugangsschlüssel stimmt nicht (vielleicht abgelaufen).' : st === 403 ? 'Der Zugangsschlüssel darf das Daten-Repo nicht ändern.' : st === 404 ? 'Daten nicht gefunden – Repo prüfen oder Schlüssel ohne Zugriff.' : 'GitHub antwortet nicht richtig (' + st + ').'); }
 async function getJson(path, etag, raw) { // raw: woche.json direkt (auch über 1 MB); haushalt.json mit sha zum Zurückschreiben
@@ -925,7 +972,7 @@ async function syncNow() {
     try {
       const w = await getJson('woche.json', S.woche ? wocheEtag : null, true);
       if (w.data) {
-        S.woche = normWoche(w.data); S.wocheMissing = false; wocheEtag = w.etag; ls.set('woche', S.woche); ls.set('wocheEtag', wocheEtag); S.dirtyRender = true;
+        S.woche = normWoche(w.data); S.wocheMissing = false; wocheEtag = w.etag; ls.set('wocheEtag', ls.set('woche', S.woche) ? wocheEtag : null); S.dirtyRender = true;
       } else if (w.missing) { S.wocheMissing = true; S.dirtyRender = true; }
     } catch (e) { wocheErr = e instanceof TypeError ? 'Keine Verbindung' : 'Wochenmenü: ' + (e.message || 'Fehler'); }
     // 2. Haushalt: neusten Stand holen, eigene Änderungen darauf anwenden, mit sha zurückschreiben
@@ -935,8 +982,8 @@ async function syncNow() {
       let missing = false;
       if (r.data) { S.remote = { data: normHaus(r.data), sha: r.sha }; hhEtag = r.etag; S.dirtyRender = true; }
       else if (r.missing) { missing = true; S.remote = { data: (S.remote && S.remote.data) || EMPTY(), sha: null }; } // nichts leeren: lokalen Stand behalten und neu anlegen
-      if (!S.pending.length && !missing) { done = true; break; }
-      const sent = S.pending.slice(); inflight = new Set(sent.map((o) => o.id)); for (const o of sent) o.tx = 1; savePending(); // tx: schon einmal gesendet – Rückgängig nur noch über Gegen-Änderung
+      const bereit = S.pending.filter((o) => S.woche || o.t !== 'swap'); if (!bereit.length && !missing) { done = true; break; }
+      const sent = bereit; inflight = new Set(sent.map((o) => o.id)); for (const o of sent) o.tx = 1; savePending(); // tx: schon einmal gesendet – Rückgängig nur noch über Gegen-Änderung
       const next = clone(S.remote.data); const lost = sent.filter((op) => applyOp(next, op) === false);
       const body = { message: 'App: ' + sent.length + ' Änderung(en)', content: b64enc(JSON.stringify(next)) };
       if (S.remote.sha) body.sha = S.remote.sha;
@@ -946,8 +993,8 @@ async function syncNow() {
       const pj = await p.json();
       S.remote = { data: next, sha: pj.content.sha }; hhEtag = null;
       const sentIds = new Set(sent.map((o) => o.id));
-      S.pending = S.pending.filter((o) => !sentIds.has(o.id)); S.dirtyRender = true; savePending();
-      if (!S.pending.length) done = true;
+      S.pending = S.pending.filter((o) => !sentIds.has(o.id)); S.dirtyRender = true; ls.set('remote', S.remote); savePending();
+      if (!S.pending.some((o) => S.woche || o.t !== 'swap')) done = true;
       if (lost.length) toast(lostMsg(lost));
     }
     ls.set('remote', S.remote); savePending();
@@ -971,7 +1018,9 @@ function lostMsg(lost) { // was wegen des anderen Handys nicht ging – ehrlich 
   if (t.t === 'menge') return 'Menge nicht geändert – das andere Handy hat sie gerade angepasst';
   if (t.t === 'kochen') return 'Schon als gekocht markiert (anderes Handy)';
   if (t.t === 'ungekocht') return 'Nicht zurückgenommen – das andere Handy hat das Kochen eingetragen';
+  if (t.t === 'kal' && t.nur === undefined) return 'Schon gekocht (anderes Handy) – der Tag bleibt';
   if (t.t === 'kal' || t.t === 'kals') return 'Rückgängig ging nicht – der Tag wurde inzwischen auf dem anderen Handy geändert';
+  if (t.t === 'urteil') return 'Rückgängig ging nicht – inzwischen auf dem anderen Handy bewertet';
   if (t.t === 'ek.add') return 'Steht schon auf der Liste (anderes Handy)';
   return 'Das andere Handy war schneller – nichts doppelt';
 }
@@ -999,7 +1048,7 @@ function typing() { const a = document.activeElement; return a && a.closest && a
 function render() {
   if (typing() || drag) { S.dirtyRender = true; return; }
   try { renderInner(); } catch (err) {
-    $('#view').innerHTML = '<p class="empty">Hier stimmt etwas mit den Daten nicht (' + esc(err.message) + '). Claude soll woche.json und haushalt.json prüfen. Die Einkaufsliste funktioniert weiter.</p>';
+    $('#view').innerHTML = '<p class="empty">Hier stimmt etwas mit den Daten nicht (' + esc(err.message) + '). Eure Daten sind gespeichert. Bitte Claude, woche.json und haushalt.json zu prüfen.</p>';
   }
 }
 function renderInner() {
@@ -1041,28 +1090,28 @@ function renderListe(h, kind) {
 function einkaufHtml(h) {
   let html = '';
   const items = h.einkauf.filter((x) => !x.migros).sort((a, b) => KAT_ORDER.indexOf(a.kat || 'Sonstiges') - KAT_ORDER.indexOf(b.kat || 'Sonstiges'));
-  const wake = '<p class="muted wake" id="wakeNote"' + (wakeLock ? '' : ' hidden') + '>☀ Bildschirm bleibt an, solange die Liste offen ist</p>';
   html += liefHtml(h);
-  if (!items.length) return html + '<p class="empty">Alles eingekauft. Oben eintippen oder unten antippen, was fehlt.</p>' + wake;
+  if (!items.length) return html + '<p class="empty">Alles eingekauft. Oben eintippen oder unten antippen, was fehlt.</p>';
   let cur = null, open = false;
   for (const it of items) {
     const k = it.kat || 'Sonstiges';
     if (k !== cur) { if (open) html += '</div>'; html += '<div class="grp">' + esc(k) + '</div><div class="list">'; cur = k; open = true; }
     const on = buying.has(it.id); const id = esc(it.id);
     html += '<div class="r' + (on ? ' buying' : '') + '"><button class="chk" data-act="kaufen" data-id="' + id + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (on ? ' – nochmals tippen zum Zurücknehmen' : ' gekauft') + '"><i class="' + (on ? 'on' : '') + '"></i></button>' +
-      '<button class="nm" data-act="kaufen" data-id="' + id + '" tabindex="-1"><b>' + esc(it.name) + '</b>' + (on ? '<span>im Wagen – nochmals tippen zum Zurücknehmen</span>' : '') + '</button>' +
+      '<button class="nm" data-act="kaufen" data-id="' + id + '" tabindex="-1"><b>' + esc(it.name) + '</b>' + '</button>' +
       '<button class="q" data-act="edit" data-kind="ek" data-id="' + id + '" aria-label="' + esc(it.name) + ' bearbeiten">' + (it.menge != null ? esc(fmtQty(it.menge, it.einheit)) : 'Menge') + '</button>' +
       '<button class="x" data-act="ekdel" data-id="' + id + '" aria-label="' + esc(it.name) + ' löschen">' + ICON.x + '</button></div>';
   }
   if (open) html += '</div>';
-  return html + '<p class="muted">Gekauft? Antippen – nach 3 Sekunden ist es im Vorrat.</p><button class="linkbtn left" data-act="bestellt">Liste online bestellt?</button>' + wake;
+  return html + '<p class="muted">Gekauft? Antippen – nach 3 Sekunden ist es im Vorrat.</p><button class="linkbtn left" data-act="bestellt">Liste online bestellt?</button>';
 }
+const HALTBAR = /^(zwiebel|knoblauch|schalotte|kartoffel|susskartoffel|butter$|parmesan|grana|senf|ketchup|mayo|konfi|ajvar|ingwer)/; // hält lange, muss nicht zuerst weg
 function vorratHtml(h, q) {
   let html = ''; const k = norm(q);
   if (!k) {
-    const old = h.vorrat.filter((v) => v.status !== 'leer' && (v.ort === 'Früchte & Gemüse' || v.ort === 'Kühlschrank') && v.seit && daysBetween(v.seit, today()) >= 5)
+    const old = h.vorrat.filter((v) => v.status !== 'leer' && (v.ort === 'Früchte & Gemüse' || v.ort === 'Kühlschrank') && v.seit && daysBetween(v.seit, today()) >= 5 && !HALTBAR.test(norm(v.name)))
       .sort((a, b) => (a.seit < b.seit ? -1 : 1)).slice(0, 5);
-    if (old.length) html += '<div class="first"><b>Zuerst brauchen</b><p>' + old.map((v) => esc(v.name) + ' (seit ' + daysBetween(v.seit, today()) + ' Tagen)').join(' · ') + '</p></div>';
+    if (old.length) html += '<div class="first"><b>Zuerst brauchen</b><p>' + old.map((v) => esc(v.name)).join(' · ') + '</p></div>';
   }
   let shown = 0;
   for (const ort of ORTE) {
@@ -1108,34 +1157,43 @@ function renderSugg() {
 }
 function addFromInput(name, keepFocus) {
   const inp = $('#addInput'); if (!inp) return; const kind = inp.dataset.kind;
-  let typed = (name || inp.value).trim(), mg = null, eh = ''; if (!typed) { inp.focus({ preventScroll: true }); return; }
-  const mm = !name && kind === 'einkauf' && (/^(\d+(?:[.,]\d+)?)\s*(?:(kg|g|dl|ml|l|stk|pck)\.?\s+|\s)(\D.*)$/i.exec(typed) || (/^(\D.*?)\s+(\d+(?:[.,]\d+)?)\s*(kg|g|dl|ml|l|stk|pck)\.?$/i.exec(typed) || []).map((x, i, a) => [x, a[2], a[3], a[1]][i]));
-  if (mm && mm[3]) { mg = +mm[1].replace(',', '.') || null; eh = UNITS.find((u) => u.toLowerCase() === (mm[2] || 'stk').toLowerCase()) || ''; if (mm[2] && mm[2].toLowerCase() === 'ml') { eh = 'dl'; mg = mg / 100; } typed = mm[3].trim(); } // «2 l Milch», «3 Eier», «Quark 500 g»
-  if (!name) typed = synonym(typed) || typed;
-  typed = typed.slice(0, 60);
+  const roh = (name || inp.value).trim(); if (!roh) { inp.focus({ preventScroll: true }); return; }
+  const teile = name ? [[name, null, '']] : roh.split(/\s*[,;]\s*(?=\D)|\s*[;\n]\s*/).filter((t) => t.trim()).map(lesen);
   inp.value = '';
   const h = H();
-  if (kind === 'einkauf') {
+  if (teile.length > 1 && kind === 'einkauf') { // «Mehl, Zucker und 3 Eier»-Listen: jedes Stück eine Zeile, ein Rückgängig für alles
+    const w = clone(h), ops = [], un = []; for (const [n, m, e] of teile) { if (onList(w, n) && !m) continue; const item = { id: uid(), name: n, menge: m, einheit: e, kat: katFor(w, n) }; un.unshift(addUndo(w, item)); const op = { t: 'ek.add', item }; ops.push(op); applyOp(w, clone(op)); }
+    if (ops.length) commit(ops, ops.length + ' Sachen auf der Liste', un); else { toast('Steht schon alles auf der Liste'); render(); }
+  } else if (kind === 'einkauf') { const [typed, mg, eh] = teile[0];
     if (onList(h, typed) && !mg) { toast(typed + ' steht schon auf der Liste'); render(); }
     else if (!onList(h, typed) && kommt(h, typed).length) { render(); toast(typed + ' kommt schon ' + liefTag(kommt(h, typed)[0].am), () => addEinkauf(typed, mg, eh), 'Trotzdem kaufen'); }
     else addEinkauf(typed, mg, eh);
   } else {
-    const ex = matchVorrat(h, typed); // nur genau derselbe Artikel – «Zwiebeln» öffnet nie «Frühlingszwiebeln»
-    if (ex) { render(); openEdit('vr', ex.id); return; } // vorhanden: zum Ändern öffnen statt Status still zu überschreiben
-    commit([{ t: 'vr.add', item: { id: uid(), name: typed, ort: ortFor(h, typed), menge: null, einheit: '', status: 'da', seit: today() } }], typed + ' im Vorrat');
+    const [typed, mg, eh] = teile.length > 1 ? [roh.slice(0, 60), null, ''] : teile[0]; const ex = matchVorrat(h, typed); // nur derselbe Artikel – «Zwiebeln» öffnet nie «Frühlingszwiebeln»
+    if (ex && mg == null) { render(); openEdit('vr', ex.id); return; } // vorhanden: zum Ändern öffnen statt Status still zu überschreiben
+    const item = { id: uid(), name: ex ? ex.name : typed, ort: ortFor(h, typed), menge: mg, einheit: eh, status: 'da', seit: today() };
+    commit([{ t: 'vr.add', item }], item.name + ' im Vorrat' + (ex ? ' · ' + fmtQty(mg, eh) + ' dazu' : ''), !ex ? [{ t: 'vr.del', itemId: item.id }] : ex.menge != null && sameDim(ex.einheit, eh) ? [{ t: 'vr.delta', itemId: ex.id, d: -mg, e: eh }, { t: 'vr.set', itemId: ex.id, patch: { seit: ex.seit || null } }] : [{ t: 'vr.set', itemId: ex.id, patch: { menge: ex.menge ?? null, einheit: ex.einheit || '', status: ex.status, seit: ex.seit || null } }]);
   }
   const ni = $('#addInput'); if (ni && keepFocus) ni.focus({ preventScroll: true });
+}
+// «2 l Milch», «3x Butter», «halbes Kilo Hack», «Quark 500 g» → [Name, Menge, Einheit]
+function lesen(t) {
+  t = t.trim().replace(/½|\b1\/2(?=\s)/g, '0.5').replace(/^(?:ein )?halbe[srn]? (?=kilo|liter|pfund)/i, '0.5 ').replace(/^(\d+)\s*(?:x|er)\s+/i, '$1 ').replace(/(\d)\s*(?:kilo|kilogramm)(?=\s|$)/i, '$1 kg').replace(/(\d)\s*(?:gramm|gr)\.?(?=\s|$)/i, '$1 g').replace(/(\d)\s*liter(?=\s|$)/i, '$1 l').replace(/(\d)\s*(?:stück|stueck)(?=\s|$)/i, '$1 Stk').replace(/(\d)\s*(?:dosen?|gläser|glas|packungen|packung|päckli|beutel)(?=\s|$)/i, '$1 Pck');
+  let mg = null, eh = ''; const mm = /^(\d+(?:[.,]\d+)?)\s*(?:(kg|g|dl|ml|l|stk|pck)\.?\s+|\s)(\D.*)$/i.exec(t) || (/^(\D.*?)\s+(\d+(?:[.,]\d+)?)\s*(kg|g|dl|ml|l|stk|pck)\.?$/i.exec(t) || []).map((x, i, a) => [x, a[2], a[3], a[1]][i]);
+  if (mm && mm[3]) { mg = +mm[1].replace(',', '.') || null; eh = UNITS.find((u) => u.toLowerCase() === (mm[2] || 'stk').toLowerCase()) || ''; if (mm[2] && mm[2].toLowerCase() === 'ml') { eh = 'dl'; mg = mg / 100; } t = mm[3].trim(); }
+  return [(synonym(t) || t).slice(0, 60), mg, eh];
 }
 
 // ---------- Blätter (Bearbeiten, Einstellungen) ----------
 let layerAt = 0, sheetScroll = 0;
 function setLayerHandler(fn) {
-  const l = $('#layer'); layerAt = Date.now();
+  const l = $('#layer'); layerAt = Date.now(); ruhe(true);
   const sh = l.querySelector('.sheet'); if (sh) sh.addEventListener('scroll', () => { sheetScroll = Date.now(); }, { passive: true });
   l.onclick = (e) => { if (Date.now() - layerAt < 400 || Date.now() - sheetScroll < 300) return; fn(e); };
   if (!history.state || !history.state.layer) try { history.pushState({ layer: 1 }, ''); } catch (err) { /* ok */ }
 }
-function closeLayer(fromPop) { if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
+const ruhe = (on) => document.querySelectorAll('header.top, main, nav.tabs').forEach((e) => { e.inert = on; });
+function closeLayer(fromPop) { ruhe(false); if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
   if (cookKey) { document.removeEventListener('keydown', cookKey); cookKey = null; } cookRedraw = null; lieferRedraw = null; layerBack = null;
   sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
 let sheetReturn = null, sheetEnter = null, popIgnore = false;
@@ -1164,7 +1222,7 @@ function openEdit(kind, id) {
     let name = st.name.trim().slice(0, 60) || it.name; let msg = 'Gespeichert';
     const arr = kind === 'ek' ? H().einkauf.filter((x) => !!x.migros === !!it.migros) : H().vorrat;
     if (!same(name, it.name) && findByName(arr, name)) { msg = '«' + name + '» gibt es schon – Name nicht geändert'; name = it.name; }
-    const hasM = st.menge != null && st.status !== 'leer';
+    const hasM = st.menge != null && st.status !== 'leer' && !(kind === 'ek' && st.menge <= 0);
     const full = { name, menge: hasM ? st.menge : null, einheit: hasM ? st.einheit : (st.status === 'leer' ? it.einheit || '' : '') };
     if (kind === 'vr') { full.ort = st.ort; full.status = hasM ? (st.menge > 0 ? 'da' : 'leer') : st.status; if (hasM && st.menge <= 0) full.menge = null; }
     const patch = {}; for (const k in full) if ((full[k] ?? null) !== (it[k] ?? null)) patch[k] = full[k]; // nur Geändertes – sonst überschreibt man das andere Handy
@@ -1195,6 +1253,7 @@ function openEdit(kind, id) {
       const nu = b.dataset.u;
       if (sameDim(st.einheit, nu) && BASE[nu]) st.menge = r3(fromBase(toBase(st.menge, st.einheit)[0], nu));
       else if (BASE[nu] && !sameDim(st.einheit, nu)) st.menge = nu === 'g' ? 500 : nu === 'kg' ? 1 : nu === 'dl' ? 5 : 1;
+      else if (nu !== st.einheit && BASE[st.einheit]) st.menge = 1; // 500 g → Stk: 1, nicht 500
       st.einheit = nu;
     }
     if (a === 'ort') st.ort = b.dataset.v;
@@ -1262,7 +1321,7 @@ function saveText(t) {
   if (t.id === 'notiz') { const h = H(); if (((h.eintraege[t.dataset.key] || {}).notiz || '') !== t.value) commit([{ t: 'eintrag', key: t.dataset.key, patch: { notiz: t.value } }]); }
   if (t.id === 'wunsch') { if ((H().wunsch || '') !== t.value) commit([{ t: 'wunsch', text: t.value }]); }
 }
-function flushText() { document.querySelectorAll('#notiz, #wunsch').forEach((t) => { clearTimeout(notizTimers[t.id]); saveText(t); }); }
+function flushText() { document.querySelectorAll('#notiz, #wunsch').forEach((t) => { if (!t.dataset.neu) return; clearTimeout(notizTimers[t.id]); saveText(t); }); }
 function onClick(e) {
   const now = Date.now();
   const tb = e.target.closest('nav.tabs [data-tab]');
@@ -1285,14 +1344,13 @@ function onClick(e) {
   if (a === 'openday') return openDay(b.dataset.d);
   if (a === 'pickfav') return openPicker(b.dataset.d || null);
   if (a === 'offen') return openMove(null, b.dataset.r);
-  if (a === 'fav') { const on = !isFav(h, b.dataset.r); commit([{ t: 'fav', rid: b.dataset.r, on }], on ? 'Bei den Lieblingen' : 'Aus den Lieblingen entfernt'); return; }
   const date = S.day || today(); const dish = S.tab === 'heute' ? dishFor(h, date) : null;
-  if (a === 'weg' && dish) { const on = !h.weg[dish.id], rids = twins(dish.id); commit([{ t: 'weg', rids, on }], on ? dish.titel + ' gestrichen – kommt nicht mehr' : dish.titel + ' wieder dabei', [{ t: 'weg', rids, on: !on }]); return; }
+  if (a === 'urteil' && dish) return setUrteil(dish.id, b.dataset.v, ekey(date, dish.id));
   if (a === 'cook' && dish) return openCook(date, dish);
   if (a === 'gekocht' && dish) return gekocht(date, dish);
   if (a === 'fehlend' && dish) return fehlendAufListe(date, dish);
   if (a === 'pers' && dish) { lastAct = now - 280; commit([{ t: 'pers', date, d: +b.dataset.d, basis: planPers(h, date, dish) }]); return; }
-  if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.f === 'sterne' ? +b.dataset.v : b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
+  if (a === 'rate' && dish) { const k = ekey(date, dish.id); const v = b.dataset.v; const cur = (h.eintraege[k] || {})[b.dataset.f]; commit([{ t: 'eintrag', key: k, patch: { [b.dataset.f]: cur === v ? null : v } }]); return; }
   if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || !['fehlt', 'wenig'].includes(zStatus(h, z, date))) return; const op = bedarfOp(h, z, ekey(date, dish.id), date), sp = kommt(h, z.name)[0]; commit([op], z.name + ' auf der Liste' + (sp && sp.am > date ? ' · kommt erst ' + liefTag(sp.am) : ''), [addUndo(h, op.item)]); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
   if (a === 'menge' && dish) return openMenge(date, dish, +b.dataset.i);
@@ -1320,7 +1378,7 @@ function onClick(e) {
 function onInput(e) {
   const t = e.target;
   if (t.id === 'addInput') { renderSugg(); if (t.dataset.kind === 'vorrat') $('#listBody').innerHTML = vorratHtml(H(), t.value); else { const b = $('#sgBelow'); if (b) b.hidden = !!t.value.trim(); else if (!t.value.trim()) render(); } }
-  if (t.id === 'notiz' || t.id === 'wunsch') { clearTimeout(notizTimers[t.id]); notizTimers[t.id] = setTimeout(() => saveText(t), 800); }
+  if (t.id === 'notiz' || t.id === 'wunsch') { t.dataset.neu = 1; clearTimeout(notizTimers[t.id]); notizTimers[t.id] = setTimeout(() => saveText(t), 800); }
 }
 function onChange(e) { if (e.target.id === 'notiz' || e.target.id === 'wunsch') { clearTimeout(notizTimers[e.target.id]); saveText(e.target); } }
 function onFocusOut() { setTimeout(() => { if (S.dirtyRender && !typing()) { S.dirtyRender = false; render(); } }, 50); }
@@ -1384,6 +1442,7 @@ function boot() {
   main.addEventListener('pointercancel', wkUp);
   if (demo()) loadDemo(); else S.woche = normWoche(ls.get('woche', null));
   render(); if (S.tab === 'einkauf') { lockScreen(); document.addEventListener('pointerdown', () => { if (S.tab === 'einkauf' && !wakeLock) lockScreen(); }, { once: true }); }
+  for (const id of ls.get('buying', [])) buying.add(id); if (buying.size) { render(); buyTimer = setTimeout(() => flushBuying(), 3000); } // App mitten im Abhaken beendet
   syncNow();
   setInterval(() => {
     if (document.visibilityState !== 'visible') return;
