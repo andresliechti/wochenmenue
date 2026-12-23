@@ -315,3 +315,13 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .row2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 112px), 1fr)); }
 .row2 .btn { white-space: normal; }
 .btn.line, .seg button, .sugg button { border-color: color-mix(in srgb, var(--field) 55%, var(--line)); }
+.persbox { display: flex; flex-direction: column; background: var(--soft); border-radius: 12px; }
+.persbox .persrow { background: none; }
+.persbox .persrow + .persrow { border-top: 1px solid var(--line); border-radius: 0; }
+.mittag.tip { width: 100%; min-height: 44px; text-align: left; align-items: center; }
+.mittag.tip b { flex: 1; min-width: 0; } .mittag svg { width: 18px; height: 18px; flex-shrink: 0; }
+.list .hit { flex: 1; min-width: 0; display: flex; align-items: center; text-align: left; }
+.list .r > .q { margin-right: 10px; }
+.liefz { width: 100%; min-height: 50px; padding: 8px 12px 8px 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--card); display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; font-size: 15px; color: var(--muted); }
+.liefz b { color: var(--ink); } .liefz svg { width: 18px; height: 18px; flex-shrink: 0; }
+.liefz.da { background: var(--acc-soft); color: var(--acc-text); border-color: transparent; } .liefz.da b { color: var(--acc-text); }
