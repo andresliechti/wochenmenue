@@ -638,7 +638,7 @@ const ICON = {
 };
 
 // ---------- Zustand ----------
-const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: { tag: {}, rez: {} } });
+const EMPTY = () => ({ version: 1, eintraege: {}, einkauf: [], vorrat: [], lernen: {}, wunsch: '', applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: { tag: {}, rez: {} }, mittag: {}, offen: {} });
 
 const S = {
   cfg: ls.get('cfg', { owner: 'andresliechti', repo: 'wochenmenue-daten', token: '' }),
@@ -656,13 +656,14 @@ function base() { if (!S.remote || !S.remote.data) return EMPTY(); return (S.rem
 // Daten von Claude oder alten Handys reparieren: fehlende Felder, fehlende/doppelte ids (für alle Handys gleich berechnet)
 function normHaus(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) d = {};
-  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: {}, mittag: {} };
+  const def = { einkauf: [], vorrat: [], eintraege: {}, lernen: {}, applied: [], kal: {}, pers: {}, fav: {}, weg: {}, kauft: {}, mengen: {}, mittag: {}, offen: {} };
   for (const k in def) { const v = d[k]; if (v == null || typeof v !== 'object' || Array.isArray(v) !== Array.isArray(def[k])) d[k] = def[k]; }
   for (const k of ['tag', 'rez']) d.mengen[k] = objOf(d.mengen[k]); // angepasste Mengen: tag["datum|rezept"], rez[rezept]
   if (typeof d.wunsch !== 'string') d.wunsch = d.wunsch ? String(d.wunsch) : '';
   for (const k in d.eintraege) { const e = d.eintraege[k]; if (!e || typeof e !== 'object') delete d.eintraege[k]; else if (e.sterne != null) e.sterne = Math.max(0, Math.min(3, Math.round(+e.sterne) || 0)); }
   for (const k in d.kal) { const e = d.kal[k]; if (!e || typeof e !== 'object' || !/^(r|eigen|aus|wunsch|leer)$/.test(e.t)) delete d.kal[k]; }
   for (const k in d.eintraege) if (d.eintraege[k].abzug && !Array.isArray(d.eintraege[k].abzug)) d.eintraege[k].abzug = null; else if (d.eintraege[k].abzug) d.eintraege[k].abzug = d.eintraege[k].abzug.filter((x) => x && x.itemId);
+  for (const k in d.offen) if (!/^-?\d{4}-\d\d-\d\d$/.test(d.offen[k])) delete d.offen[k];
   for (const k in d.kauft) if (!d.kauft[k] || typeof d.kauft[k] !== 'object') delete d.kauft[k];
   const seen = new Set();
   for (const [arr, p] of [['einkauf', 'e-'], ['vorrat', 'v-']]) {
@@ -795,9 +796,15 @@ function applyOp1(h, op) {
       if (op.set.some((x) => JSON.stringify(h.kal[x.date] ?? null) !== x.nur)) return false;
       const vor = op.mit ? op.mit.map((d) => entryFor(h, d)) : null; for (const x of op.set) { if (x.e == null) delete h.kal[x.date]; else h.kal[x.date] = clone(x.e); } if (vor) mitTag(h, ...op.mit, ...vor); break;
     }
-    case 'kal': { const k = entryFor(h, op.date); if (op.nur === undefined && k && k.t === 'r' && isCooked(h, op.date, k.r)) return false; } // gekochte Tage bleiben
+    case 'kal': { const k = entryFor(h, op.date); if (op.nur === undefined && k && k.t === 'r' && isCooked(h, op.date, k.r)) return false; // gekochte Tage bleiben
       if (op.nur !== undefined && JSON.stringify(h.kal[op.date] ?? null) !== op.nur) return false; // Rückgängig nur, solange niemand sonst geändert hat
-      if (op.e == null) delete h.kal[op.date]; else h.kal[op.date] = clone(op.e); break;
+      const vorher = op.nur === undefined ? entryFor(h, op.date) : null;
+      if (op.e == null) delete h.kal[op.date]; else h.kal[op.date] = clone(op.e);
+      if (vorher && vorher.t === 'r' && (entryFor(h, op.date) || {}).r !== vorher.r) h.offen[vorher.r] = iso(new Date(op.at || Date.now())); // Ersetztes bleibt zur Auswahl, auch selbst Ausgesuchtes
+      break;
+    }
+    case 'offen': if (op.nur !== undefined && (h.offen[op.r] ?? null) !== op.nur) return false; // v: Datum = zur Auswahl seit, «-Datum» = von der Liste genommen
+      if (op.v == null) delete h.offen[op.r]; else h.offen[op.r] = op.v; break;
     case 'swap': { // nur tauschen, wenn beide Tage noch so sind wie beim Antippen
       const ea = entryFor(h, op.a), eb = entryFor(h, op.b);
       if (sig(ea) !== op.ea || sig(eb) !== op.eb || [[op.a, ea], [op.b, eb]].some(([d, e]) => e && e.t === 'r' && isCooked(h, d, e.r))) return false;
@@ -1026,8 +1033,10 @@ function placedOn(h, rid, skip) { for (let i = -3; i < 60; i++) { const d = addD
 function offenList(h) {
   const ids = new Set(S.woche.offen || []);
   for (const [d, p] of Object.entries(S.woche.plan || {})) if (d >= addDays(today(), -3) && p && p.r) ids.add(p.r);
-  const from = addDays(today(), -3); // früher gekochte Klassiker dürfen wieder auftauchen
-  return [...ids].filter((id) => rez(id) && !h.weg[id] && !placedOn(h, id) && !Object.keys(h.eintraege).some((k) => k.slice(0, 10) >= from && k.endsWith('|' + id) && h.eintraege[k].gekocht));
+  const seit = {}, alt = addDays(today(), -21), nah = addDays(today(), -3); // nah: früher gekochte Klassiker dürfen wieder auftauchen
+  for (const id in h.offen) { const v = h.offen[id]; if (v[0] === '-') { if (v.slice(1) >= alt) ids.delete(id); } else if (v >= alt) { ids.add(id); seit[id] = v; } } // drei Wochen zur Auswahl
+  return [...ids].filter((id) => { const from = seit[id] && seit[id] < nah ? seit[id] : nah;
+    return rez(id) && !h.weg[id] && !placedOn(h, id) && !Object.keys(h.eintraege).some((k) => k.slice(0, 10) >= from && k.endsWith('|' + id) && h.eintraege[k].gekocht); });
 }
 function rawKal(h, date) { return h.kal && h.kal[date] ? clone(h.kal[date]) : null; }
 function plain(e) { if (!e) return { t: 'leer' }; const x = clone(e); delete x.claude; return x; }
@@ -1036,7 +1045,7 @@ function setDay(date, e, msg) {
   if (ne) { ne = Object.assign({}, ne, { hid: hidOf(date) }); if (ne.t === 'leer' && ne.hid == null) ne = null; }
   const before = entryFor(h, date);
   if (before && before.t === 'r' && isCooked(h, date, before.r)) { toast('Schon gekocht – zuerst «Gekocht» zurücknehmen'); return; }
-  const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedOn(h, before.r, date) && !isCooked(h, date, before.r);
+  const disp = before && before.t === 'r' && !(ne && ne.t === 'r' && ne.r === before.r) && !placedOn(h, before.r, date) && !h.weg[before.r];
   const alt = h.pers[date], altM = h.mittag[date]; const neu = (alt != null || altM != null) && ne && ne.t === 'r' && !(before && before.r === ne.r);
   commit([{ t: 'kal', date, e: ne }].concat(neu ? [{ t: 'pers', date, n: null, rid: ne.r }, { t: 'mit', date, n: null, rid: ne.r }] : []), msg + (disp ? ' · ' + rez(before.r).titel + ' liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }].concat(neu ? [{ t: 'pers', date, n: alt, basis: -1 }, { t: 'mit', date, n: altM, basis: -1 }] : []));
 }
@@ -1341,9 +1350,10 @@ function openText(date, t, title, ph, val) {
 function openMove(from, rid, neu) {
   const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
   const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (fixedDay(h, d, e)) continue; uniq.push(d); }
-  const title = rid ? rez(rid).titel : 'Verschieben';
+  const title = rid ? rez(rid).titel : 'Verschieben', ausListe = rid && !neu && offenList(h).includes(rid);
   sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
-    return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>', (b) => {
+    return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>' + (ausListe ? '<button class="linkbtn" data-x="raus">Von der Liste nehmen</button>' : ''), (b) => {
+    if (b.dataset.x === 'raus') { closeLayer(); const v = '-' + today(); return commit([{ t: 'offen', r: rid, v }], title + ' von der Liste genommen', [{ t: 'offen', r: rid, v: h.offen[rid] ?? null, nur: v }]); }
     if (b.dataset.x !== 'to') return; closeLayer();
     if (rid) setDay(b.dataset.d, neu || { t: 'r', r: rid }, rez(rid).titel + ' am ' + shortDate(b.dataset.d));
     else moveDay(from, b.dataset.d);
@@ -1683,6 +1693,7 @@ function lostMsg(lost) { // was wegen des anderen Handys nicht ging – ehrlich 
   if (t.t === 'ungekocht') return 'Nicht zurückgenommen – das andere Handy hat das Kochen eingetragen';
   if (t.t === 'kal' && t.nur === undefined) return 'Schon gekocht (anderes Handy) – der Tag bleibt';
   if (t.t === 'kal' || t.t === 'kals') return 'Rückgängig ging nicht – der Tag wurde inzwischen auf dem anderen Handy geändert';
+  if (t.t === 'offen') return 'Rückgängig ging nicht – inzwischen auf dem anderen Handy geändert';
   if (t.t === 'urteil') return 'Rückgängig ging nicht – inzwischen auf dem anderen Handy bewertet';
   if (t.t === 'ek.add') return 'Steht schon auf der Liste (anderes Handy)';
   return 'Das andere Handy war schneller – nichts doppelt';
