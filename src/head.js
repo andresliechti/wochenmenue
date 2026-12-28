@@ -23,6 +23,7 @@ function fmtQty(m, e) {
   if (m == null) return '';
   m = Math.round(m * 100) / 100;
   if (e === 'dl' && m >= 10) { m = m / 10; e = 'l'; } else if (e === 'g' && m >= 1000) { m = m / 1000; e = 'kg'; } else if (e === 'ml' && m >= 1000) { m = m / 1000; e = 'l'; }
+  if (m <= 1) e = e === 'Zehen' ? 'Zehe' : e === 'Scheiben' ? 'Scheibe' : e;
   return fmtNum(m) + (e ? ' ' + e : '');
 }
 

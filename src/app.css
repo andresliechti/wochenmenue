@@ -337,3 +337,24 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .mg .sugg button[aria-pressed="true"] :is(small, svg) { color: inherit; }
 .mg .seg.mitte { justify-content: center; margin-top: 10px; }
 .mg .seg.mitte button { padding: 0 11px; }
+
+/* Tipps und Gourmet */
+.tipps, .gour { border-radius: 12px; background: var(--acc-soft); padding: 12px 14px; font-size: 15px; line-height: 1.45; }
+.tipps b { font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--acc-text); }
+.tipps ul, .gour ul { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.gour { background: none; border: 1px solid var(--line); padding: 4px 14px; }
+.gour summary { list-style: none; cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; }
+.gour summary::-webkit-details-marker { display: none; }
+.gour summary small { color: var(--muted); font-weight: 400; font-size: 14px; }
+.gour summary::after { content: "+"; margin-left: auto; font-size: 22px; font-weight: 400; color: var(--muted); }
+.gour[open] summary::after { content: "–"; }
+.gour > div { padding: 2px 0 12px; }
+.gour .gz { margin: 0; color: var(--muted); }
+.gour .btn { margin-top: 12px; width: 100%; }
+.cook .tipps, .cook .gour { margin-top: 16px; font-size: 17px; font-weight: 400; }
+
+/* Feinschliff nach dem grossen Test */
+.seg.eq button { white-space: nowrap; }
+@media (max-width: 380px) { .seg.eq { gap: 5px; } .seg.eq button { font-size: 14px; padding: 4px 2px; } }
+.cook .bar .info { overflow-wrap: anywhere; hyphens: auto; }
+.pnav .lbl .fer { display: block; }
