@@ -325,3 +325,15 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 .liefz { width: 100%; min-height: 50px; padding: 8px 12px 8px 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--card); display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; font-size: 15px; color: var(--muted); }
 .liefz b { color: var(--ink); } .liefz svg { width: 18px; height: 18px; flex-shrink: 0; }
 .liefz.da { background: var(--acc-soft); color: var(--acc-text); border-color: transparent; } .liefz.da b { color: var(--acc-text); }
+
+/* Zutat ändern, ersetzen, hinzufügen */
+.ing button.nm { text-align: left; min-height: 44px; background: none; }
+.ing .dazu { width: 100%; color: var(--acc-text); font-weight: 600; text-align: left; }
+.mg .ers { display: flex; flex-direction: column; gap: 8px; }
+.mg .ers .sugg:empty { display: none; }
+.mg .sugg small { color: var(--muted); font-size: 13px; }
+.mg .sugg button svg { color: var(--acc); flex: none; }
+.mg .sugg button[aria-pressed="true"] { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+.mg .sugg button[aria-pressed="true"] :is(small, svg) { color: inherit; }
+.mg .seg.mitte { justify-content: center; margin-top: 10px; }
+.mg .seg.mitte button { padding: 0 11px; }

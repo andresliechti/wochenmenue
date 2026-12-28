@@ -43,7 +43,7 @@ function normHaus(d) {
 function H() { const h = clone(base()); for (const op of S.pending) applyOp(h, op); return h; }
 
 // ---------- Namen, Synonyme, Abteilungen ----------
-const SYN = { toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', parmigiano: 'Parmesan', 'parmigiano reggiano': 'Parmesan', 'grana padano': 'Parmesan', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', hack: 'Rindshackfleisch', gehacktes: 'Rindshackfleisch', ghackets: 'Rindshackfleisch', rindshack: 'Rindshackfleisch', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
+const SYN = { bratwurste: 'Bratwurst', 'bratwürste': 'Bratwurst', toilettenpapier: 'WC-Papier', klopapier: 'WC-Papier', karotten: 'Rüebli', karotte: 'Rüebli', mohren: 'Rüebli', 'möhren': 'Rüebli', sahne: 'Halbrahm', rahm: 'Halbrahm', quark: 'Magerquark', parmigiano: 'Parmesan', 'parmigiano reggiano': 'Parmesan', 'grana padano': 'Parmesan', zucchini: 'Zucchetti', milch: 'Milchdrink', joghurt: 'Joghurt nature', kartoffelpuree: 'Kartoffelstock Flocken', 'kartoffelpüree': 'Kartoffelstock Flocken', hack: 'Rindshackfleisch', gehacktes: 'Rindshackfleisch', ghackets: 'Rindshackfleisch', rindshack: 'Rindshackfleisch', semmel: 'Weggli', brotchen: 'Weggli', 'brötchen': 'Weggli', hackfleisch: 'Rindshackfleisch', thunfisch: 'Thon Dose', kuchenrolle: 'Haushaltpapier', 'küchenrolle': 'Haushaltpapier', spulmittel: 'Abwaschmittel', 'spülmittel': 'Abwaschmittel' };
 const synonym = (name) => SYN[norm(name)] || null;
 function nkey(s) { // Vergleichsschlüssel: ohne «Bio», letzte Endung weg (Zwiebel/Zwiebeln, Ei/Eier, Tomate/Tomaten)
   const w = norm(s).replace(/\bbio\b/g, ' ').replace(/\s+/g, ' ').trim().split(' ');
@@ -182,7 +182,7 @@ function applyOp1(h, op) {
       const put = (o, k, v) => { if (v == null) { if (o[k]) { delete o[k][op.zk]; if (!Object.keys(o[k]).length) delete o[k]; } } else (o[k] || (o[k] = {}))[op.zk] = clone(v); };
       put(T, op.key, op.tag); put(R, op.rid, op.rez);
       const e = h.eintraege[op.key]; // schon gekocht: Vorrat um die Differenz berichtigen
-      if (op.nb && e && e.gekocht) { applyDelta(vr(op.nb.itemId), op.nb.d, op.nb.e); e.abzug = (e.abzug || []).concat(clone(op.nb)); }
+      if (op.nb && e && e.gekocht) for (const x of [].concat(op.nb)) { applyDelta(vr(x.itemId), x.d, x.e); e.abzug = (e.abzug || []).concat(clone(x)); }
       break;
     }
     case 'weg': for (const i of op.rids) { if (op.on) h.weg[i] = true; else delete h.weg[i]; } break; // gestrichene Rezepte: nur ausgeblendet
@@ -250,7 +250,10 @@ function vorher(h, z, date) { // was die geplanten Gerichte bis dahin davon noch
   let m = 0; for (let d = today(); date && d < date; d = addDays(d, 1)) {
     const r = dishFor(h, d); if (!r || isCooked(h, d, r.id)) continue;
     for (const y of zutatenFor(h, d, r)) if (!y.immer && y.menge && sameDim(y.einheit, z.einheit) && kochGleich(y.name, z.name)) m += toBase(y.menge, y.einheit)[0];
-  } return m;
+  }
+  const r = z.zk && date && dishFor(h, date); // dieselbe Zutat weiter oben im gleichen Gericht (z. B. nach dem Ersetzen)
+  if (r && !isCooked(h, date, r.id)) for (const y of zutatenFor(h, date, r)) { if (y.zk === z.zk) break; if (!y.immer && y.menge && sameDim(y.einheit, z.einheit) && kochGleich(y.name, z.name)) m += toBase(y.menge, y.einheit)[0]; }
+  return m;
 }
 function fehlmenge(h, z, date) { // was nach Vorrat und Bestelltem noch fehlt; null = nicht berechenbar
   if (z.menge == null) return null; const nur = toBase(z.menge, z.einheit)[0]; let m = nur + vorher(h, z, date);
@@ -338,16 +341,23 @@ function niceRound(m, e, halb) { // halb: das Rezept rechnet selbst mit halben S
   if (halb) return Math.max(0.5, Math.ceil(m * 2 - 0.4) / 2);
   return Math.max(1, Math.ceil(m - 0.35)); // Stück, Packungen, Gläser, Scheiben, Portionen: ganze Zahlen
 }
-// Zutaten für diesen Tag: auf die Portionen umgerechnet, eigene Mengen der Familie gehen vor (nur dieses Mal > immer > Rezept)
+// Zutaten für diesen Tag: auf die Portionen umgerechnet, eigene Angaben der Familie gehen vor (nur dieses Mal > immer > Rezept)
+// Angabe = { m: Menge, e: Einheit, p: Portionen, n?: Name }. n = ersetzt durch; Schlüssel mit «+» = zusätzliche Zutat.
 function zutatenFor(h, date, r) {
   const n = gesamt(h, date, r); const T = h.mengen.tag[ekey(date, r.id)] || {}, R = h.mengen.rez[r.id] || {}; const seen = {};
-  const scale = (m, p, e) => (m === 0 || n === p ? m : niceRound(m * n / p, e, m % 1 !== 0));
+  const scale = (m, p, e) => (m == null ? null : m === 0 || n === p ? m : niceRound(m * n / p, e, m % 1 !== 0));
   return r.zutaten.map((z) => {
     const k0 = nkey(z.name); seen[k0] = (seen[k0] || 0) + 1; const zk = seen[k0] > 1 ? k0 + '#' + seen[k0] : k0;
     const o = z.immer ? null : T[zk] || R[zk];
-    if (o) return Object.assign({}, z, { zk, menge: scale(o.m, o.p, o.e), einheit: o.e, ganz: false, ang: T[zk] ? 'tag' : 'rez' });
-    return Object.assign({}, z, { zk, menge: z.menge == null ? null : scale(z.menge, r.portionen, z.einheit) });
-  });
+    if (o) return Object.assign({}, z, { zk, menge: scale(o.m, o.p, o.e), einheit: o.e, ganz: false, ang: T[zk] ? 'tag' : 'rez' }, o.n ? { name: String(o.n), statt: z.name, info: '' } : {});
+    return Object.assign({}, z, { zk, menge: scale(z.menge, r.portionen, z.einheit) });
+  }).concat([...new Set(Object.keys(R).concat(Object.keys(T)))].filter((k) => k[0] === '+').map((zk) => { const o = T[zk] || R[zk];
+    return { zk, name: String(o.n || zk.slice(1)), menge: scale(o.m, o.p, o.e), einheit: o.e || '', ang: T[zk] ? 'tag' : 'rez', dazu: true, fest: !!R[zk] }; }));
+}
+function rezZutaten(h, r) { // beim Aussuchen: das Rezept mit dem, was «immer so» gilt, für r.portionen
+  const R = h.mengen.rez[r.id]; if (!R) return r.zutaten; const seen = {}; const um = (o) => ({ menge: o.m == null ? null : r3(o.m * r.portionen / o.p), einheit: o.e || '', rund: true });
+  return r.zutaten.map((z) => { const k0 = nkey(z.name); seen[k0] = (seen[k0] || 0) + 1; const o = z.immer ? null : R[seen[k0] > 1 ? k0 + '#' + seen[k0] : k0]; return o ? Object.assign({}, z, um(o), o.n ? { name: String(o.n), info: '' } : {}) : z; })
+    .concat(Object.keys(R).filter((k) => k[0] === '+').map((k) => Object.assign({ name: String(R[k].n || k.slice(1)) }, um(R[k])))).filter((z) => z.menge !== 0);
 }
 function addDays(date, n) { const d = pd(date); d.setDate(d.getDate() + n); return iso(d); }
 function weekStart(date) { const d = pd(date); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return iso(d); }
@@ -447,6 +457,16 @@ function missing(h, date) {
 }
 
 // ---------- Aktionen am Tag ----------
+function abbuchen(work, z) { // was diese Zutat aus dem Vorrat braucht; zieht es in work gleich ab
+  const abzug = []; if (z.immer || !z.menge) return abzug;
+  let need = toBase(z.menge, z.einheit)[0];
+  for (const v of vorratFuer(work, z.name)) {
+    if (v.menge == null || need <= 1e-9 || !sameDim(v.einheit, z.einheit)) break; // Menge unbekannt: nichts abziehen
+    const take = Math.min(toBase(v.menge, v.einheit)[0], need); need -= take; const e = v.einheit;
+    const d = -r3(fromBase(take, e)); abzug.push({ itemId: v.id, d, e }); applyDelta(v, d, e);
+  }
+  return abzug;
+}
 function gekocht(date, r, ohne) {
   const h = H(); const key = ekey(date, r.id); const was = h.eintraege[key] || {};
   if (was.gekocht) { // nie mit einem zweiten Tipp aus Versehen
@@ -464,15 +484,7 @@ function gekocht(date, r, ohne) {
       closeLayer(); if (b.dataset.x === 'ja') { const w = H(); let ops = []; for (const it of l) { const c = w.einkauf.find((x) => x.id === it.id); if (!c) continue; const [o] = kaufOps(w, c); for (const op of o) applyOp(w, op); ops = ops.concat(o); } if (ops.length) commit(ops); } gekocht(date, r, true); }); return; }
   }
   const abzug = []; const work = clone(h);
-  for (const z of zutatenFor(h, date, r)) {
-    if (z.immer || z.menge === 0) continue;
-    let need = z.menge != null ? toBase(z.menge, z.einheit)[0] : 0;
-    for (const v of vorratFuer(work, z.name)) {
-      if (v.menge == null || need <= 1e-9 || !sameDim(v.einheit, z.einheit)) break; // Menge unbekannt: nichts abziehen
-      const take = Math.min(toBase(v.menge, v.einheit)[0], need); need -= take;
-      const d = -r3(fromBase(take, v.einheit)); abzug.push({ itemId: v.id, d, e: v.einheit }); applyDelta(v, d, v.einheit);
-    }
-  }
+  for (const z of zutatenFor(h, date, r)) abzug.push(...abbuchen(work, z));
   const n = new Set(abzug.map((d) => d.itemId)).size;
   const kid = uid();
   commit([{ id: kid, t: 'kochen', key, am: today(), abzug, mit: mitFor(h, date, r) }], n ? 'Gekocht · Vorrat angepasst' : 'Als gekocht markiert', [{ t: 'ungekocht', key, ref: kid }]);
@@ -484,15 +496,24 @@ function mStep(m, e, dir) {
   if (e === 'dl' || e === 'EL' || e === 'TL') return 0.5;
   return m < 1 || (m === 1 && dir < 0) ? 0.5 : 1;
 }
-function mengeOp(h, date, r, z, m, e, immer) { // m = null: wieder wie im Rezept
+function mengeOp(h, date, r, z, m, e, immer, name = z.name) { // m = null: wieder wie im Rezept; name: ersetzen durch
   const key = ekey(date, r.id); const T = (h.mengen.tag[key] || {})[z.zk] ?? null, R = (h.mengen.rez[r.id] || {})[z.zk] ?? null;
-  const v = m == null ? null : { m: r3(m), e: e || '', p: gesamt(h, date, r) };
+  const v = m == null ? null : { m: r3(m), e: e || '', p: gesamt(h, date, r) }; if (v && (z.dazu || name !== (z.statt || z.name))) v.n = name;
   const op = { t: 'menge', key, rid: r.id, zk: z.zk, vor: JSON.stringify([T, R]), tag: m == null || immer ? null : v, rez: m == null ? null : immer ? v : R };
   const un = Object.assign({}, op, { vor: JSON.stringify([op.tag, op.rez]), tag: T, rez: R });
   const en = h.eintraege[key];
-  if (en && en.gekocht && z.menge != null && !z.ganz) { // nach dem Kochen berichtigt: Vorrat nachbuchen
+  const wNeu = clone(h); if (en && en.gekocht) applyOp(wNeu, clone(op)); const jetzt = en && en.gekocht ? zutatenFor(wNeu, date, r).find((x) => x.zk === z.zk) : null;
+  if (en && en.gekocht && (z.neu || !jetzt || jetzt.name !== z.name)) { // nach dem Kochen ersetzt, dazugetan oder entfernt: das eine zurück, das andere abziehen
+    const w = clone(h), nb = []; let rest = !z.neu && z.menge ? toBase(z.menge, z.einheit)[0] : 0;
+    for (const id of new Set((en.abzug || []).map((d) => d.itemId))) { const it = w.vorrat.find((x) => x.id === id), ab = en.abzug.filter((d) => d.itemId === id && !d.leer);
+      if (!it || !ab.length || rest <= 1e-9 || !kochGleich(it.name, z.name) || !ab.every((d) => sameDim(d.e, z.einheit))) continue;
+      const zur = Math.min(rest, -ab.reduce((s, d) => s + toBase(d.d, d.e)[0], 0)); if (zur <= 1e-9) continue; rest -= zur;
+      const d = r3(fromBase(zur, ab[0].e)); nb.push({ itemId: id, d, e: ab[0].e }); applyDelta(it, d, ab[0].e); }
+    if (jetzt) nb.push(...abbuchen(w, jetzt));
+    if (nb.length) { for (const x of nb) { const it = h.vorrat.find((y) => y.id === x.itemId); x.n = it.name; x.o = it.ort; } op.nb = nb; un.nb = nb.map((x) => Object.assign({}, x, { d: -x.d })).reverse(); }
+  } else if (en && en.gekocht && z.menge != null && !z.ganz) { // nach dem Kochen berichtigt: Vorrat nachbuchen
     const it = h.vorrat.find((x) => kochGleich(x.name, z.name) && (en.abzug || []).some((d) => d.itemId === x.id && !d.leer)); const ab = it ? en.abzug.filter((d) => d.itemId === it.id && !d.leer) : [];
-    const w = clone(h); applyOp(w, clone(op)); const nz = zutatenFor(w, date, r).find((x) => x.zk === z.zk);
+    const nz = jetzt;
     if (ab.length && nz.menge != null && sameDim(ab[0].e, nz.einheit) && sameDim(z.einheit, nz.einheit)) {
       const weg = -ab.reduce((s, d) => s + toBase(d.d, d.e)[0], 0); const alt = Math.min(weg, toBase(z.menge, z.einheit)[0]);
       let mehr = toBase(nz.menge, nz.einheit)[0] - alt; mehr = Math.min(mehr, it.menge != null ? toBase(it.menge, it.einheit)[0] : 0);
@@ -501,22 +522,66 @@ function mengeOp(h, date, r, z, m, e, immer) { // m = null: wieder wie im Rezept
   }
   return [op, un];
 }
-function openMenge(date, r, i) {
-  const z = zutatenFor(H(), date, r)[i]; if (!z || z.immer) return;
-  let m = z.menge ?? (z.einheit ? 1 : null), e = z.einheit || 'Stk'; if (m == null) m = 1;
-  const us = z.einheit ? [] : ['Stk', 'g', 'dl', 'EL', 'TL', 'Pck']; const orig = r.zutaten[i];
-  const body = () => '<div class="stepper big"><button data-x="-" aria-label="weniger">−</button><span>' + esc(m ? fmtNum(m) + ' ' + e : 'weglassen') + '</span><button data-x="+" aria-label="mehr">+</button></div>' +
-    (us.length ? '<div class="seg">' + us.map((u) => '<button data-x="u" data-u="' + u + '" aria-pressed="' + (e === u) + '">' + u + '</button>').join('') + '</div>' : '');
-  sheet(z.name, '<p class="muted">Für ' + gesamt(H(), date, r) + ' Portionen' + (orig.menge != null && z.ang ? ' · im Rezept ' + esc(fmtQty(niceRound(orig.menge * gesamt(H(), date, r) / r.portionen, orig.einheit), orig.einheit)) : '') + '</p><div id="mgBody">' + body() + '</div>' +
-    '<button class="btn primary" data-x="tag">Nur dieses Mal</button><button class="btn line" data-x="immer">Immer so im Rezept</button>' + (z.menge === 0 ? '' : '<button class="linkbtn" data-x="null">Dieses Mal weglassen</button>') +
-    (z.ang ? '<button class="linkbtn" data-x="reset">Wieder wie im Rezept</button>' : ''), (b) => {
+// Was eine Zutat ersetzen kann: zuerst, was im Vorrat ist, dann Passendes zum Kaufen
+const ersatzGruppe = (name) => { const ohne = String(name).replace(/ TK$/, ''); const hat = (g, n) => g.find((x) => gleich(x.n, n));
+  for (const n of [name, ohne, ohne + ' TK']) { const g = ERSATZ.filter((x) => gleich(x[0].n, n)).concat(ERSATZ.filter((x) => !gleich(x[0].n, n) && hat(x, n))); if (g.length) return g.map((x) => [x, hat(x, n).f]); } return []; };
+function ersatzFuer(h, r, z) {
+  const orig = z.statt || z.name; const out = []; const nimmt = new Set(r.zutaten.map((x) => nkey(x.name)));
+  const add = (n, f) => { if (gleich(n, orig) || nimmt.has(nkey(n)) || out.some((x) => gleich(x.n, n)) || (r.vegi && katFor(h, n) === 'Fleisch & Fisch' && !/tofu|falafel|tempeh|seitan/i.test(n))) return;
+    const v = h.vorrat.find((x) => x.status !== 'leer' && gleich(x.name, n)); out.push({ n: v ? v.name : n, f, v }); };
+  for (const [g, f0] of ersatzGruppe(orig)) { if (out.length >= 3) break; for (const x of g) add(x.n, x.f / f0); } // weitere Gruppen nur, wenn die eigene wenig hergibt
+  return out.filter((x) => x.v).concat(out.filter((x) => !x.v)).slice(0, 6);
+}
+const proStueck = (n) => ((STUECK.find((x) => gleich(x[0], n)) || GRAMM.find((x) => gleich(x[0], n)) || [])[1]) || 0;
+function umrechnen(z, neu, f, v) { // [Menge, Einheit] von z auf die neue Zutat übertragen, soweit das geht
+  if (z.menge && !v && !ESSEN.some((x) => gleich(x, neu))) return [z.menge, z.einheit || 'Stk']; // unbekannt: gleich viel
+  const stk = proStueck(neu), ve = v && v.menge != null ? v.einheit : ''; const [b, dim] = toBase(z.menge ?? 0, z.einheit);
+  const pck = dim === 'Pck' && PACKUNG.find((x) => gleich(x[0], z.name));
+  const g = !z.menge ? 0 : dim === 'g' || dim === 'ml' ? b : pck ? b * pck[1] : /^(Stk|Pck|)$/.test(dim) ? b * proStueck(z.name) : /^(EL|TL)$/.test(dim) && f && f !== 1 ? b * (dim === 'EL' ? 15 : 5) : 0;
+  if (!g) return z.menge && !/^Zehen?$/.test(z.einheit) ? [z.menge, z.einheit || 'Stk'] : [1, 'Stk'];
+  const e = ve === 'Stk' && stk ? 'Stk' : /^k?g$/.test(ve) ? 'g' : /^(ml|dl|l)$/.test(ve) ? 'dl' : STUECK.some((x) => gleich(x[0], neu)) ? 'Stk' : FLUESSIG.some((x) => gleich(x, neu)) ? 'dl' : 'g';
+  const m = g * (f || 1); return [niceRound(e === 'Stk' ? m / stk : e === 'dl' ? m / 100 : m, e, e === 'Stk' && m / stk < 3), e];
+}
+const ESSEN = KATALOG.filter((x) => !/^(Haushalt|Drogerie|Baby & Kind)$/.test(x.k)).map((x) => x.n);
+function openMenge(date, r, i) { // Menge ändern, ersetzen; i = -1: Zutat hinzufügen
+  const h0 = H(), neu = i < 0; const z = neu ? { neu: true, dazu: true, name: '', menge: null, einheit: '' } : zutatenFor(h0, date, r)[i]; if (!z || z.immer) return;
+  const orig = z.statt || z.name; const roh = neu ? null : r.zutaten[i]; const n = gesamt(h0, date, r);
+  const urM = !roh || roh.menge == null ? null : n === r.portionen ? roh.menge : niceRound(roh.menge * n / r.portionen, roh.einheit, roh.menge % 1 !== 0); // so viel wäre es im Rezept
+  const basis = z.statt ? { name: orig, menge: urM, einheit: roh.einheit } : z;
+  let name = z.name, m = z.menge ?? 1, e = z.einheit || 'Stk', tipp = '', eigen = false; // eigen: Menge schon selbst gewählt
+  const vor = neu ? [] : ersatzFuer(h0, r, z); const vorhanden = h0.vorrat.filter((x) => x.status !== 'leer' && !/^(Haushalt|Drogerie|Baby & Kind)$/.test(katFor(h0, x.name)));
+  const treffer = () => { const q = norm(tipp), l = []; if (!q) return vor; const add = (x, v) => { if (!l.some((y) => gleich(y.n, x))) l.push({ n: x, f: (vor.find((y) => gleich(y.n, x)) || {}).f, v }); };
+    for (const t of [(s) => s.startsWith(q), (s) => s.includes(' ' + q)]) { for (const x of vorhanden) if (t(norm(x.name))) add(x.name, x); for (const x of ESSEN) if (t(norm(x))) add(x, vorhanden.find((y) => gleich(y.name, x))); }
+    return l.sort((a, b) => !!b.v - !!a.v).slice(0, 6); };
+  const setze = (x) => { name = x.n; if (eigen) return; if (gleich(name, z.name) && !neu) { m = z.menge ?? 1; e = z.einheit || 'Stk'; } else if (neu) { e = x.v && x.v.menge != null && UNITS.includes(x.v.einheit) ? x.v.einheit : STUECK.some((y) => gleich(y[0], name)) ? 'Stk' : 'g'; if (e === 'kg') e = 'g'; if (e === 'l') e = 'dl'; m = e === 'g' ? 100 : 1; } else [m, e] = umrechnen(basis, name, x.f, x.v); };
+  const body = () => { const us = z.einheit && name === z.name ? [] : ['Stk', 'g', 'dl', 'EL', 'TL', 'Pck']; if (us.length && !us.includes(e)) us.unshift(e);
+    return '<div class="stepper big"><button data-x="-" aria-label="weniger">−</button><span>' + esc(m ? fmtNum(m) + ' ' + e : 'weglassen') + '</span><button data-x="+" aria-label="mehr">+</button></div>' +
+      (us.length ? '<div class="seg mitte">' + us.map((u) => '<button data-x="u" data-u="' + esc(u) + '" aria-pressed="' + (e === u) + '">' + esc(u) + '</button>').join('') + '</div>' : ''); };
+  const chips = () => { const l = treffer(); return l.map((x) => '<button data-x="ers" data-n="' + esc(x.n) + '" aria-pressed="' + (!!name && gleich(x.n, name)) + '">' + (x.v ? ICON.check : '') + '<span>' + esc(x.n) + '</span>' + (x.v ? '<small>' + esc(x.v.menge != null ? fmtQty(x.v.menge, x.v.einheit) : x.v.status === 'wenig' ? 'wenig' : 'da') + '</small>' : '') + '</button>').join(''); };
+  const zeigen = () => { $('#mgBody').innerHTML = neu && !name ? '' : body(); $('#mgS').innerHTML = chips(); $('#shT').textContent = name || 'Zutat hinzufügen'; const s = $('#mgStatt'); if (s) s.textContent = !neu && name !== orig ? ' · statt ' + orig : ''; };
+  const wahl = '<div class="ers"><label for="mgIn">' + (neu ? 'Was kommt dazu?' : 'Ersetzen durch') + '</label><div class="sugg" id="mgS"></div><input class="txt" id="mgIn" maxlength="60" autocomplete="off" enterkeyhint="done" placeholder="' + (neu ? 'z. B. Speckwürfeli' : 'andere Zutat …') + '"></div>';
+  sheet(name || 'Zutat hinzufügen', '<p class="muted">Für ' + n + ' Portionen' + (urM != null && z.ang ? ' · im Rezept ' + esc(fmtQty(urM, roh.einheit)) : '') + '<span id="mgStatt"></span></p>' + (neu ? wahl : '') + '<div id="mgBody"></div>' + (neu ? '' : wahl) +
+    '<button class="btn primary" data-x="tag">Nur dieses Mal</button><button class="btn line" data-x="immer">Immer so im Rezept</button>' + (neu || z.menge === 0 || (z.dazu && !z.fest) ? '' : '<button class="linkbtn" data-x="null">Dieses Mal weglassen</button>') +
+    (z.dazu && !neu ? '<button class="linkbtn" data-x="reset">Ganz entfernen</button>' : z.ang ? '<button class="linkbtn" data-x="reset">Wieder wie im Rezept</button>' : ''), (b) => {
     const x = b.dataset.x;
-    if (x === '-' || x === '+') { const dir = x === '+' ? 1 : -1; m = Math.max(0, r3(m + dir * mStep(m, e, dir))); $('#mgBody').innerHTML = body(); return; }
-    if (x === 'u') { e = b.dataset.u; m = e === 'g' ? 100 : 1; $('#mgBody').innerHTML = body(); return; }
-    if (x === 'null') m = 0; closeLayer(); const h = H(); const cur = zutatenFor(h, date, r)[i];
-    const [op, un] = mengeOp(h, date, r, cur, x === 'reset' ? null : m, e, x === 'immer');
-    commit([op], z.name + (x === 'reset' ? ' wieder wie im Rezept' : ': ' + (m ? fmtNum(m) + ' ' + e : 'weggelassen') + (x === 'immer' ? ' · immer' : '')) + (op.nb ? ' · Vorrat berichtigt' : ''), [un]);
+    if (x === '-' || x === '+') { const dir = x === '+' ? 1 : -1; m = Math.max(0, r3(m + dir * mStep(m, e, dir))); eigen = true; return zeigen(); }
+    if (x === 'u') { e = b.dataset.u; m = e === 'g' ? 100 : 1; eigen = true; return zeigen(); }
+    if (x === 'ers') { const y = treffer().find((t) => t.n === b.dataset.n); if (!y) return; eigen = false; setze(!neu && !tipp && name === y.n ? { n: orig } : y); if (!neu && name === orig && z.statt) { m = urM ?? 1; e = roh.einheit || 'Stk'; } tipp = ''; $('#mgIn').value = ''; $('#mgIn').blur(); return zeigen(); }
+    if (neu && !name) return $('#mgIn').focus();
+    const h = H(), zs = zutatenFor(h, date, r); let cur;
+    if (neu) {
+      const da = zs.findIndex((y) => !y.immer && gleich(y.name, name)); if (da >= 0) { openMenge(date, r, da); return toast(zs[da].name + ' ist schon dabei – hier die Menge ändern'); }
+      if (!m) return closeLayer(); let zk = '+' + nkey(name), k = 1; const frei = (y) => !zs.some((q) => q.zk === y); while (!frei(zk)) zk = '+' + nkey(name) + '#' + ++k; cur = Object.assign({}, z, { zk, name });
+    } else cur = zs.find((y) => y.zk === z.zk);
+    closeLayer(); if (!cur) return toast('Diese Zutat ist nicht mehr da (anderes Handy)');
+    if (x === 'null') { m = 0; name = cur.name; } const weg = x === 'reset' || (z.dazu && !neu && !m && !(z.fest && x !== 'immer')); const [op, un] = mengeOp(h, date, r, cur, weg ? null : m, e, x === 'immer', name);
+    const anders = !neu && !weg && name !== cur.name; const nochDrauf = anders && m && aufListe(h, cur.name).length && !kochGleich(cur.name, name) ? ' · ' + cur.name + ' steht noch auf der Einkaufsliste' : '';
+    commit([op], (weg ? (z.dazu ? cur.name + ' entfernt' : orig + ' wieder wie im Rezept') : (anders ? cur.name + ' → ' + name : name) + ': ' + (m ? fmtNum(m) + ' ' + e : 'weggelassen') + (x === 'immer' ? ' · immer' : '')) + nochDrauf + (op.nb ? ' · Vorrat berichtigt' : ''), [un]);
   });
+  zeigen(); $('#layer .sheet').classList.add('mg');
+  $('#mgIn').oninput = (ev) => { tipp = ev.target.value.trim(); if (!tipp) setze({ n: neu ? '' : z.name }); else { const q = lesen(tipp), t = q[0].trim(); const k = vorhanden.find((x) => gleich(x.name, t)), c = k ? k.name : ESSEN.find((x) => gleich(x, t)); tipp = t; const l = treffer(), eins = !c && t.length >= 3 && l.length === 1 && norm(l[0].n).startsWith(norm(t)) ? l[0] : null; // «cous» ist Couscous
+    setze(eins || { n: c || t[0].toUpperCase() + t.slice(1), v: k, f: (vor.find((y) => gleich(y.n, t)) || {}).f }); if (q[1] && q[2]) { m = q[1]; e = q[2]; } } zeigen(); };
+  sheetEnter = () => $('#mgIn').blur();
 }
 const LOEFFEL = /^(EL|TL|Zehen?|Scheiben?|Prisen?|Msp\.?)$/i; // so kauft man nicht ein: nur der Name kommt auf die Liste
 function bedarfOp(h, z, src, date) { // was noch fehlt (bei «wenig» nur die Differenz); src verhindert Doppeltes von zwei Handys
@@ -582,12 +647,12 @@ function renderHeute(h) {
     zs.map(({ z, s }, i) => {
       const lab = { wenig: 'wenig', fehlt: 'fehlt', liste: 'auf Liste', kommt: 'kommt ' + liefTag((kommt(h, z.name, date)[0] || {}).am), immer: 'immer da' }[s];
       const btn = s === 'fehlt' || s === 'wenig';
-      return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + (andere(z, s) ? '<span>ihr habt ' + esc(andere(z, s)) + '</span>' : '') + '</div>' +
+      return '<div class="r">' + (z.immer ? '<div class="nm">' : '<button class="nm" data-act="menge" data-i="' + i + '" aria-label="' + esc(z.name) + ', ändern oder ersetzen">') + '<b>' + esc(z.name) + '</b>' + (z.statt ? '<span>statt ' + esc(z.statt) + '</span>' : z.dazu ? '<span>zusätzlich</span>' : '') + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + (andere(z, s) ? '<span>ihr habt ' + esc(andere(z, s)) + '</span>' : '') + (z.immer ? '</div>' : '</button>') +
         (z.immer ? '<span class="qty">' + esc(fmtQty(z.menge, z.einheit)) + '</span>'
           : '<button class="qty' + (z.ang ? ' ang' : '') + '" data-act="menge" data-i="' + i + '" aria-label="' + esc(z.name) + ', Menge ändern">' + esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || 'Menge') + '</button>') +
         (btn ? '<button class="st ' + s + ' stb" data-act="zadd" data-i="' + i + '" aria-label="' + esc(z.name) + ' ' + lab + ', auf die Einkaufsliste">' + lab + ' +</button>'
           : s === 'da' ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : lab ? '<span class="st ' + s + '">' + lab + '</span>' : '') + '</div>';
-    }).join('') + '</div>';
+    }).join('') + '<button class="r dazu" data-act="dazu">+ Zutat hinzufügen</button></div>';
   html += steamerHtml(r);
   html += '<details class="rez"' + (ls.get('rezOpen', false) ? ' open' : '') + '><summary>Rezept</summary><div>' + persNote(r, pers, zs.map((x) => x.z)) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' +
     (r.hinweise || []).map((x) => '<div class="hint"><b>' + esc(x.titel) + '</b>' + esc(x.text) + '</div>').join('') + '</div></details>';
@@ -736,7 +801,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
   const monat = pd(date || today()).getMonth() + 1;
   const byT = new Map(); // gleicher Titel nur einmal: die eingeordnete, zuletzt gekochte Fassung
   for (const [id, r] of Object.entries(S.woche.rezepte)) {
-    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), weg: urteil(h, id, st) === 'nie', sais: !r.saison.length ? 0 : r.saison.includes(monat) ? 1 : -1, fehlt: r.zutaten.filter((z) => !z.immer && !hat(z, (defPers(r) + defMit(r)) / r.portionen)).map((z) => z.name) };
+    const x = { id, r, s: st[id] || {}, fav: isFav(h, id, st), weg: urteil(h, id, st) === 'nie', sais: !r.saison.length ? 0 : r.saison.includes(monat) ? 1 : -1, fehlt: rezZutaten(h, r).filter((z) => !z.immer && !hat(z, (defPers(r) + defMit(r)) / r.portionen)).map((z) => z.name) };
     const k = norm(r.titel), p = byT.get(k); const rang = (y) => (y.r.kat.length ? '1' : '0') + (y.s.last || '');
     if (p) { if ((p.s.sterne || 0) > (x.s.sterne || 0)) x.s = Object.assign({}, x.s, { sterne: p.s.sterne }); }
     if (!p || rang(x) >= rang(p)) byT.set(k, x);
@@ -774,7 +839,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
   };
   const show = (id) => {
     const r = rez(id); const viele = r.kat.includes('runde'); let n = defPers(r), mi = defMit(r); const back = () => (g ? list() : home());
-    const zl = () => r.zutaten.map((z) => { const f = (n + mi) / r.portionen; const m = z.menge == null ? null : f === 1 ? z.menge : niceRound(z.menge * f, z.einheit, z.menge % 1 !== 0);
+    const zl = () => rezZutaten(H(), r).map((z) => { const f = (n + mi) / r.portionen; const m = z.menge == null ? null : f === 1 && !z.rund ? z.menge : niceRound(z.menge * f, z.einheit, z.menge % 1 !== 0);
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
     const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
     sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : '', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
@@ -807,18 +872,18 @@ function stepZutaten(s, zs) { // Zutaten, die in diesem Schritt vorkommen
   if (s && typeof s === 'object' && Array.isArray(s.z)) return s.z.map((i) => zs[i]).filter(Boolean);
   const words = norm(stepText(s)).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(Boolean);
   const hit = (w) => [w, ...(STEPALIAS[w] || [])].some((k) => words.some((t) => k.length <= 3 ? t === k : t.startsWith(k.slice(0, Math.max(k.length >= 5 ? 5 : 4, k.length - 2))) || (t.length >= 5 && k.endsWith(t))));
-  return zs.filter((z) => norm(String(z.name).split(/[:.]/)[0]).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
+  return zs.filter((z) => norm(String(z.statt || z.name).split(/[:.]/)[0]).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter((w) => (w.length >= 4 || STEPALIAS[w]) && !STEPSTOP.has(w)).some(hit));
 }
 function openCook(date, r) {
   const pers = gesamt(H(), date, r); let zs = zutatenFor(H(), date, r), offen = null; // offen: Zutat, deren Menge gerade angepasst wird
   const steps = r.schritte, ck = ekey(date, r.id); S.cookI = S.cookI || ls.get('cookI', null); let i = S.cookI && S.cookI[0] === ck && S.cookI[1] < steps.length - 1 ? S.cookI[1] : 0, lastNav = 0; let showZ = !steps.length;
-  const zrow = (z) => { const nm = '<b>' + esc(z.name) + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b>'; const q = esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : ''));
+  const zrow = (z) => { const nm = '<b>' + esc(z.name) + (z.statt ? ' <small>statt ' + esc(z.statt) + '</small>' : z.dazu ? ' <small>zusätzlich</small>' : '') + (z.info ? ' <small>' + esc(z.info) + '</small>' : '') + '</b>'; const q = esc(z.menge === 0 ? 'weglassen' : fmtQty(z.menge, z.einheit) || (z.immer ? 'Vorrat' : ''));
     if (z.immer || z.menge == null) return '<div>' + nm + '<span>' + q + '</span></div>';
     return offen === z.zk ? '<div class="off">' + nm + '<span class="stepper"><button data-c="m" data-d="-1" aria-label="' + esc(z.name) + ' weniger">−</button><span>' + q + '</span><button data-c="m" data-d="1" aria-label="' + esc(z.name) + ' mehr">+</button><button data-c="mok" aria-label="Fertig">' + ICON.check + '</button></span></div>'
       : '<button data-c="mz" data-k="' + esc(z.zk) + '" aria-label="' + esc(z.name) + ', ' + q + ', Menge ändern">' + nm + '<span' + (z.ang ? ' class="ang"' : '') + '>' + q + '</span></button>'; };
   const draw = () => {
     zs = zutatenFor(H(), date, r); const old = $('#layer .body'); const top = old ? old.scrollTop : 0;
-    const last = i >= steps.length - 1; const sz = stepZutaten(steps[i], zs);
+    const last = i >= steps.length - 1; const sz = stepZutaten(steps[i], zs.filter((z) => !z.dazu)).concat(i === 0 ? zs.filter((z) => z.dazu) : []); // Zusätzliches steht beim ersten Schritt
     $('#layer').innerHTML = '<div class="cook" role="dialog" aria-modal="true" aria-label="Kochmodus: ' + esc(r.titel) + '">' +
       '<div class="bar"><button class="iconbtn" data-c="close" aria-label="Kochmodus schliessen">' + ICON.x + '</button><div class="info">' + esc(r.titel) + '</div>' +
       (steps.length ? '<button class="btn line small" data-c="zut" aria-pressed="' + showZ + '">' + (showZ ? 'Schritte' : 'Alle Zutaten') + '</button>' : '') + '</div>' +
@@ -1392,6 +1457,7 @@ function onClick(e) {
   if (a === 'zadd' && dish) { const z = zutatenFor(h, date, dish)[+b.dataset.i]; if (!z || !['fehlt', 'wenig'].includes(zStatus(h, z, date))) return; const op = bedarfOp(h, z, ekey(date, dish.id), date), sp = kommt(h, z.name)[0]; commit([op], z.name + ' auf der Liste' + (sp && sp.am > date ? ' · kommt erst ' + liefTag(sp.am) : ''), [addUndo(h, op.item)]); return; }
   if (a === 'kaufen') { lastAct = now - 150; return toggleKauf(b.dataset.id); }
   if (a === 'menge' && dish) return openMenge(date, dish, +b.dataset.i);
+  if (a === 'dazu' && dish) return openMenge(date, dish, -1);
   if (a === 'ekdel' || a === 'vrdel') { // mehrere × kurz nacheinander: ein Rückgängig holt alle zurück
     const p = a === 'ekdel' ? 'ek' : 'vr'; const it = (p === 'ek' ? h.einkauf : h.vorrat).find((x) => x.id === b.dataset.id); if (!it) return; buying.delete(it.id);
     if (now - delBatch.at > 6000 || delBatch.p !== p) delBatch.items = []; delBatch.p = p; delBatch.items.push(clone(it)); delBatch.at = now; const all = delBatch.items.slice();
