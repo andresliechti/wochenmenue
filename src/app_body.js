@@ -772,14 +772,15 @@ function sheet(title, body, handler, back) {
 function openDay(date) {
   const h = H(); const e = entryFor(h, date); const claude = claudeEntry(date);
   const done = e && e.t === 'r' && isCooked(h, date, e.r); const past = date < today();
-  const btn = (x, label, cls) => '<button class="btn ' + (cls || 'line') + '" data-x="' + x + '">' + label + '</button>';
-  const view = e && e.t === 'r' && !(S.tab === 'heute' && (S.day || today()) === date) ? '<button class="btn primary" data-x="view">Ansehen</button>' : '';
-  sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' + view +
-    (done ? '<p class="muted">Schon gekocht. Zum Ändern zuerst «Gekocht» antippen und zurücknehmen.</p>'
-      : '<div class="grid2">' + btn('rezept', 'Rezept aussuchen', e && e.t === 'r' ? 'line' : 'primary') + btn('eigen', 'Eigenes Gericht') + btn('aus', 'Auswärts') + btn('reste', 'Reste') +
-        (!past && !(e && e.t === 'r') ? btn('wunsch', 'Wunsch an Claude') : '') +
-        (e && !past && !(e.claude && e.t === 'aus') ? btn('move', 'Verschieben') : '') + (e ? btn('leer', 'Leeren') : '') + '</div>' +
-        (h.kal[date] && claude ? '<button class="btn line" data-x="reset">Claudes Plan wiederherstellen</button>' : '')), (b) => {
+  const view = e && e.t === 'r' && !(S.tab === 'heute' && (S.day || today()) === date); const wunsch = !past && !(e && e.t === 'r');
+  // die vier naheliegendsten als Knöpfe, der Rest klein darunter
+  const l = done ? [] : [['rezept', 'Rezept aussuchen'], e && !past && !(e.claude && e.t === 'aus') && ['move', 'Verschieben'], ['eigen', 'Eigenes Gericht'], ['aus', 'Auswärts'], ['reste', 'Reste'], wunsch && ['wunsch', 'Wunsch an Claude'], e && e.t !== 'leer' && ['leer', 'Leeren'], h.kal[date] && claude && ['reset', 'Claudes Plan']].filter(Boolean);
+  if (view) l.unshift(['view', 'Ansehen']);
+  const gross = l.slice(0, 4), klein = l.slice(4);
+  sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' +
+    (done ? '<p class="muted">Schon gekocht. Zum Ändern zuerst «Gekocht» antippen und zurücknehmen.</p>' : '') +
+    '<div class="' + (gross.length > 1 ? 'grid2' : '') + '">' + gross.map(([x, t], i) => '<button class="btn ' + (i ? 'line' : 'primary') + '" data-x="' + x + '">' + t + '</button>').join('') + '</div>' +
+    (klein.length ? '<div class="klein">' + klein.map(([x, t]) => '<button class="linkbtn" data-x="' + x + '">' + t + '</button>').join('') + '</div>' : ''), (b) => {
     const x = b.dataset.x;
     if (x === 'view') { closeLayer(); S.day = date; S.dayAuto = false; return goTab('heute', -1); }
     if (x === 'rezept') return openPicker(date);
@@ -859,12 +860,19 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
   const tile = (k, em, l, sub) => { const n = all.filter(inKat[k]).length; return n || k === 'fav' ? '<button class="tile" data-x="g" data-g="' + k + '"><i aria-hidden="true">' + em + '</i><b>' + l + '</b><span>' + sub + '</span></button>' : ''; };
   const act = (b) => { const x = b.dataset.x;
     if (x === 'back') return home();
+    if (x === 'wurf') return wurf();
     if (x === 'g') { g = b.dataset.g; fs.clear(); y = 0; return list(); }
     if (x === 'f0') { fs.clear(); return list(); }
     if (x === 'f') { const f = b.dataset.f; if (fs.has(f)) fs.delete(f); else fs.add(f); y = 0; return list(); }
     if (x === 'show') { y = $('#layer .sheet').scrollTop; return show(b.dataset.r); } };
+  const gesehen = new Set(), vor = addDays(today(), -14);
+  const wurf = () => { // zufällig: passt zur Saison, unter einer Stunde, nicht geplant und nicht eben erst gekocht; Lieblinge und fast Vollständiges öfter
+    const pool = all.filter((x) => !x.weg && x.sais >= 0 && x.r.minuten <= 60 && x.r.art !== 'Süss' && x.r.kat.length && !x.r.kat.some((k) => k === 'zwei' || k === 'runde') && !planned[x.id] && !((x.s.last || '') >= vor));
+    let l = pool.filter((x) => !gesehen.has(x.id)); if (!l.length) { gesehen.clear(); l = pool; } if (!l.length) return toast('Gerade keine Idee');
+    const gew = (x) => 1 + (x.fav ? 2 : 0) + (x.fehlt.length <= 2 ? 2 : 0); let z = Math.random() * l.reduce((n, x) => n + gew(x), 0); const x = l.find((y) => (z -= gew(y)) < 0) || l[l.length - 1];
+    gesehen.add(x.id); g = 'wurf'; show(x.id); };
   const home = () => {
-    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + (off.size ? tile('offen', '📌', 'Noch nicht eingeplant', 'Wartet auf einen Tag') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.filter(inKat.alle).length + ' Rezepte</button>' + (all.some(inKat.weg) ? '<button class="linkbtn" data-x="g" data-g="weg">Nicht mehr (' + all.filter(inKat.weg).length + ')</button>' : '');
+    g = null; const tiles = () => '<div class="tiles">' + tile('fav', '❤️', 'Lieblinge', 'Eure besten Znacht') + '<button class="tile" data-x="wurf"><i aria-hidden="true">🎲</i><b>Überrasch mich</b><span>Eine Idee, bitte</span></button>' + (off.size ? tile('offen', '📌', 'Noch nicht eingeplant', 'Wartet auf einen Tag') : '') + KATS.map((k) => tile(...k)).join('') + '</div><button class="linkbtn" data-x="g" data-g="alle">Alle ' + all.filter(inKat.alle).length + ' Rezepte</button>' + (all.some(inKat.weg) ? '<button class="linkbtn" data-x="g" data-g="weg">Nicht mehr (' + all.filter(inKat.weg).length + ')</button>' : '');
     sheet(titel, '<input class="txt" id="pkQ" placeholder="Gericht oder Zutat suchen" value="' + esc(q) + '" autocomplete="off" enterkeyhint="search"><div id="pkB" class="pkb">' + (q.trim() ? results() : tiles()) + '</div>', act);
     $('#layer .sheet').classList.add('tall'); const inp = $('#pkQ'); inp.oninput = () => { q = inp.value; $('#pkB').innerHTML = q.trim() ? results() : tiles(); };
   };
@@ -878,7 +886,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     const s = $('#layer .sheet'); s.classList.add('tall'); s.scrollTop = y;
   };
   const show = (id, n0, m0) => {
-    const r = rez(id); const viele = r.kat.includes('runde'); let n = (date && tagPers(H(), date)) || defPers(r), mi = defMit(r); if (n0) { n = n0; mi = m0; } const back = () => (g ? list() : home());
+    const r = rez(id); const viele = r.kat.includes('runde'); let n = (date && tagPers(H(), date)) || defPers(r), mi = defMit(r); if (n0) { n = n0; mi = m0; } const back = () => (g && g !== 'wurf' ? list() : home());
     const zl = () => rezZutaten(H(), r).map((z) => { const f = (n + mi) / r.portionen; const m = z.menge == null ? null : f === 1 && !z.rund ? z.menge : niceRound(z.menge * f, z.einheit, z.menge % 1 !== 0);
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
     const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
@@ -887,9 +895,10 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
       '<div class="ing" id="pvZ">' + zl() + '</div>' + steamerHtml(r) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' + extraHtml(H(), r, null, r.portionen) +
       '<div id="pvU">' + urteilSeg(urteil(H(), id), 'data-x') + '</div>' +
       '<a class="linkbtn" target="_blank" rel="noopener" href="https://www.google.com/search?q=' + encodeURIComponent(r.titel + ' Rezept') + '">Im Web vergleichen</a>' +
-      '<div class="stick"><button class="btn primary" data-x="ok">' + (date ? 'Am ' + shortDate(date) + ' kochen' : 'Tag wählen') + '</button>' + '</div>', (b) => {
+      '<div class="stick"><button class="btn primary" data-x="ok">' + (date ? 'Am ' + shortDate(date) + ' kochen' : 'Tag wählen') + '</button>' + (g === 'wurf' ? '<button class="btn line" data-x="wurf">🎲 Andere Idee</button>' : '') + '</div>', (b) => {
       const x = b.dataset.x;
       if (x === 'back') return back();
+      if (x === 'wurf') return wurf();
       if (x === 'n') { n = Math.max(1, Math.min(30, n + +b.dataset.d * (viele ? 3 : 1))); $('#pvN').textContent = pl(); $('#pvZ').innerHTML = zl(); return; }
       if (x === 'mi') { mi = Math.max(0, Math.min(20, mi + +b.dataset.d)); $('#pvM').textContent = mi; $('#pvZ').innerHTML = zl(); return; }
       if (x === 'urteil') { setUrteil(id, b.dataset.v); const u = urteil(H(), id); const a = all.find((e) => e.id === id); if (a) { a.fav = u === 'lieb'; a.weg = u === 'nie'; } $('#pvU').innerHTML = urteilSeg(u, 'data-x'); return; }
@@ -1238,7 +1247,7 @@ function einkaufHtml(h) {
     if (k !== cur) { if (open) html += '</div>'; html += '<div class="grp">' + esc(k) + '</div><div class="list">'; cur = k; open = true; }
     const on = buying.has(it.id); const id = esc(it.id);
     html += '<div class="r' + (on ? ' buying' : '') + '"><button class="hit" data-act="kaufen" data-id="' + id + '" aria-pressed="' + on + '" aria-label="' + esc(it.name) + (on ? ' – nochmals tippen zum Zurücknehmen' : ' gekauft') + '"><span class="chk"><i class="' + (on ? 'on' : '') + '"></i></span><span class="nm"><b>' + esc(it.name) + '</b></span></button>' +
-      '<button class="q" data-act="edit" data-kind="ek" data-id="' + id + '" aria-label="' + esc(it.name) + ' bearbeiten oder löschen">' + (it.menge != null ? esc(fmtQty(it.menge, it.einheit)) : 'Menge') + '</button></div>';
+      '<button class="q' + (it.menge == null ? ' leise' : '') + '" data-act="edit" data-kind="ek" data-id="' + id + '" aria-label="' + esc(it.name) + ' bearbeiten oder löschen">' + (it.menge != null ? esc(fmtQty(it.menge, it.einheit)) : '⋯') + '</button></div>';
   }
   if (open) html += '</div>';
   return html + '<button class="linkbtn left" data-act="bestellt">Liste online bestellt?</button>';
@@ -1330,14 +1339,15 @@ function lesen(t) {
 
 // ---------- Blätter (Bearbeiten, Einstellungen) ----------
 let layerAt = 0, sheetScroll = 0;
+let blattOffen = false;
 function setLayerHandler(fn) {
-  const l = $('#layer'); layerAt = Date.now(); ruhe(true);
+  const l = $('#layer'); layerAt = Date.now(); ruhe(true); const sc = l.querySelector('.scrim'); if (sc && !blattOffen) sc.classList.add('auf'); blattOffen = true; // nur beim ersten Öffnen hereingleiten
   const sh = l.querySelector('.sheet'); if (sh) sh.addEventListener('scroll', () => { sheetScroll = Date.now(); }, { passive: true });
   l.onclick = (e) => { if (Date.now() - layerAt < 400 || Date.now() - sheetScroll < 300) return; fn(e); };
   if (!history.state || !history.state.layer) try { history.pushState({ layer: 1 }, ''); } catch (err) { /* ok */ }
 }
 const ruhe = (on) => document.querySelectorAll('header.top, main, nav.tabs').forEach((e) => { e.inert = on; });
-function closeLayer(fromPop) { ruhe(false); if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
+function closeLayer(fromPop) { ruhe(false); blattOffen = false; if (!fromPop && history.state && history.state.layer) { popIgnore = true; try { history.back(); } catch (err) { /* ok */ } }
   if (cookKey) { document.removeEventListener('keydown', cookKey); cookKey = null; } cookRedraw = null; lieferRedraw = null; layerBack = null;
   sheetEnter = null; const l = $('#layer'); l.innerHTML = ''; l.onclick = null; l.ontouchstart = l.ontouchend = null; lastClose = Date.now(); if (sheetReturn && sheetReturn.isConnected) sheetReturn.focus({ preventScroll: true }); sheetReturn = null; }
 let sheetReturn = null, sheetEnter = null, popIgnore = false;
