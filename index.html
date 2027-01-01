@@ -1254,9 +1254,20 @@ function setDay(date, e, msg) {
   const alt = h.pers[date], altM = h.mittag[date]; const neu = (alt != null || altM != null) && ne && ne.t === 'r' && !(before && before.r === ne.r);
   commit([{ t: 'kal', date, e: ne }].concat(neu ? [{ t: 'pers', date, n: null, rid: ne.r }, { t: 'mit', date, n: null, rid: ne.r }] : []), msg + (disp ? ' · Bisheriges liegt unter «Noch nicht eingeplant»' : ''), [{ t: 'kal', date, e: rawKal(h, date), nur: JSON.stringify(ne ?? null) }].concat(neu ? [{ t: 'pers', date, n: alt, basis: -1 }, { t: 'mit', date, n: altM, basis: -1 }] : []));
 }
+function verpasst(h, d, e) { return d < today() && !!e && (e.t === 'r' ? !isCooked(h, d, e.r) : e.t === 'eigen' || e.t === 'wunsch'); } // geplant, aber nicht gekocht: lässt sich noch nachholen
+function nachholen(h, from, to, a, b) { // vom vergangenen Tag auf heute oder später; nie etwas in die Vergangenheit tauschen
+  if (fixedDay(h, to, b)) { toast('Gekochte und vergangene Tage bleiben, wie sie sind'); return; }
+  const na = Object.assign(plain(a), { hid: hidOf(to) }); if (na.t === 'r') { na.moved = true; if (h.pers[from] != null) na.n = h.pers[from]; if (h.mittag[from] != null) na.mit = h.mittag[from]; }
+  const src = claudeEntry(from), nf = src && src.t !== 'aus' ? { t: 'leer', hid: hidOf(from) } : null;
+  const weg = b && !(b.claude && b.t === 'aus'), pt = h.pers[to], mt = h.mittag[to], neu = na.t === 'r' && (pt != null || mt != null);
+  commit([{ t: 'kal', date: to, e: na }, { t: 'kal', date: from, e: nf }].concat(neu ? [{ t: 'pers', date: to, n: null, rid: na.r }, { t: 'mit', date: to, n: null, rid: na.r }] : []),
+    'Verschoben auf ' + shortDate(to) + (weg && b.t === 'r' && b.r !== na.r ? ' · Bisheriges liegt unter «Noch nicht eingeplant»' : ''),
+    [{ t: 'kal', date: to, e: rawKal(h, to), nur: JSON.stringify(na) }, { t: 'kal', date: from, e: rawKal(h, from), nur: JSON.stringify(nf) }].concat(neu ? [{ t: 'pers', date: to, n: pt ?? null, basis: -1 }, { t: 'mit', date: to, n: mt ?? null, basis: -1 }] : []));
+}
 function moveDay(from, to, silentSame) {
   if (from === to) return;
   const h = H(); const a = entryFor(h, from), b = entryFor(h, to);
+  if (verpasst(h, from, a)) return nachholen(h, from, to, a, b);
   if (fixedDay(h, from, a) || fixedDay(h, to, b)) { toast('Gekochte und vergangene Tage bleiben, wie sie sind'); return; }
   const na = plain(a); if (na.t === 'r') na.moved = true; na.hid = hidOf(to);
   // Ein Hinweis von Claude («Ferien …») wandert nicht mit: der alte Tag wird frei bzw. zeigt wieder seinen eigenen Hinweis
@@ -1556,7 +1567,7 @@ function cardsHtml(h, slots, ds) {
     const en = r ? h.eintraege[ekey(d, r.id)] || {} : {}; const done = !!en.gekocht; const past = d < today();
     const cls = !e ? ' free' : e.t === 'wunsch' ? ' wish' : e.t === 'aus' ? ' out' : e.t === 'eigen' ? ' own' : '';
     return '<div class="c' + cls + (done ? ' done' : '') + (past ? ' past' : '') + '" data-i="' + i + '"><button class="t" data-act="openday" data-d="' + d + '"><b>' + esc(entryTitle(e)) + '</b><span>' + (e || !past ? esc(entryMeta(h, d, e)) : '') + '</span></button>' +
-      (done ? '<span class="tag">' + (isFav(h, r.id) ? '<i class="hrt">♥</i> ' : '') + 'gekocht' + '</span>' : '') + (e && !fixedDay(h, d, e) && !(e.claude && e.t === 'aus') ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
+      (done ? '<span class="tag">' + (isFav(h, r.id) ? '<i class="hrt">♥</i> ' : '') + 'gekocht' + '</span>' : '') + (e && (!fixedDay(h, d, e) || verpasst(h, d, e)) && !(e.claude && e.t === 'aus') ? '<span class="handle" data-handle="' + i + '" aria-hidden="true">' + ICON.grip + '</span>' : '<span class="handle" aria-hidden="true"></span>') + '</div>';
   }).join('');
 }
 let drag = null, press = null;
@@ -1565,7 +1576,7 @@ function startDrag(i, y, pid) {
   const box = $('#wkCards'); if (!box || !S.wkSlots) return;
   const ds = weekDates(S.wk); const h = H();
   if (S.wkSlots[i] && S.wkSlots[i].claude && S.wkSlots[i].t === 'aus') return;
-  if (!S.wkSlots[i] || fixedDay(h, ds[i], S.wkSlots[i])) { toast(ds[i] < today() ? 'Vergangene Tage bleiben, wie sie sind' : 'Schon gekocht'); return; }
+  if (!S.wkSlots[i] || (fixedDay(h, ds[i], S.wkSlots[i]) && !verpasst(h, ds[i], S.wkSlots[i]))) { toast(ds[i] < today() ? 'Vergangene Tage bleiben, wie sie sind' : 'Schon gekocht'); return; }
   drag = { i, t: i, y0: y, dates: ds, id: pid };
   try { box.setPointerCapture(pid); } catch (e) { /* ok */ }
   box.children[i].classList.add('drag');
@@ -1617,7 +1628,7 @@ function openDay(date) {
   const done = e && e.t === 'r' && isCooked(h, date, e.r); const past = date < today();
   const view = e && e.t === 'r' && !(S.tab === 'heute' && (S.day || today()) === date); const wunsch = !past && !(e && e.t === 'r');
   // die vier naheliegendsten als Knöpfe, der Rest klein darunter
-  const l = done ? [] : [['rezept', 'Rezept aussuchen'], e && !past && !(e.claude && e.t === 'aus') && ['move', 'Verschieben'], ['eigen', 'Eigenes Gericht'], ['aus', 'Auswärts'], ['reste', 'Reste'], wunsch && ['wunsch', 'Wunsch an Claude'], e && e.t !== 'leer' && ['leer', 'Leeren'], h.kal[date] && claude && ['reset', 'Claudes Plan']].filter(Boolean);
+  const l = done ? [] : [['rezept', 'Rezept aussuchen'], e && (!past || verpasst(h, date, e)) && !(e.claude && e.t === 'aus') && ['move', past ? 'Nachholen' : 'Verschieben'], ['eigen', 'Eigenes Gericht'], ['aus', 'Auswärts'], ['reste', 'Reste'], wunsch && ['wunsch', 'Wunsch an Claude'], e && e.t !== 'leer' && ['leer', 'Leeren'], h.kal[date] && claude && ['reset', 'Claudes Plan']].filter(Boolean);
   if (view) l.unshift(['view', 'Ansehen']);
   const gross = l.slice(0, 4), klein = l.slice(4);
   sheet(dayLabel(date), '<p class="muted">Jetzt: <b>' + esc(entryTitle(e)) + '</b>' + (done ? ' · gekocht' : '') + '</p>' +
@@ -1655,7 +1666,7 @@ function openMove(from, rid, neu, back) {
   const h = H(); const startD = from && from > today() ? addDays(from, -3) : today();
   const uniq = []; for (let i = 0; uniq.length < 14 && i < 30; i++) { const d = addDays(startD, i); if (d < today() || d === from) continue; const e = entryFor(h, d); if (fixedDay(h, d, e)) continue; uniq.push(d); }
   const title = rid ? rez(rid).titel : 'Verschieben', ausListe = rid && !neu && offenList(h).includes(rid);
-  sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
+  sheet(title, '<p class="muted">Auf welchen Tag?' + (rid ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : from && from < today() ? ' Ein geplantes Gericht dort kommt zu «Noch nicht eingeplant».' : ' Ist der Tag belegt, wird getauscht.') + '</p><div class="days">' + uniq.map((d) => { const e = entryFor(h, d);
     return '<button class="dayb" data-x="to" data-d="' + d + '"><b>' + shortDate(d) + (pd(d).getMonth() !== pd(today()).getMonth() ? ' ' + MON[pd(d).getMonth()].slice(0, 3) : '') + '</b><span>' + esc(e ? entryTitle(e) : 'frei') + '</span></button>'; }).join('') + '</div>' + (ausListe ? '<button class="linkbtn" data-x="raus">Von der Liste nehmen</button>' : ''), (b) => {
     if (b.dataset.x === 'back') return back();
     if (b.dataset.x === 'raus') { closeLayer(); const v = '-' + today(); return commit([{ t: 'offen', r: rid, v }], title + ' von der Liste genommen', [{ t: 'offen', r: rid, v: h.offen[rid] ?? null, nur: v }]); }
