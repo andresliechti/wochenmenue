@@ -303,8 +303,11 @@ BIG={
 'aubh':lambda x,y,r:halb(x,y,r,('#3A1830','#5A2A48'),('#C99E5C','#E0BE84','#8A5420')),'zuch':lambda x,y,r:halb(x,y,r,('#2F5A1C','#4E7E2C'),('#D6DC9C','#E6E8B8','#A87A30')),'sskh':lambda x,y,r:halb(x,y,r,('#8A3A1A','#A8542A'),('#E07A1C','#F09A3C','#A04A0E'),.62),'peph':lambda x,y,r:gefpep(x,y,r),
 'omel':lambda x,y,r:paeck(x,y,r,1,('#E8AE34','#F4CC64','#B8741E'),'ome',(1,.6,.26),[(0,0,.25,.2,.98)],.12,rough=.4,coat=.3),'tortil':lambda x,y,r:kuchenst(x,y,r),
 'tofu':lambda x,y,r:haufen(['tofu*1.6'],x,y,r),'camem':lambda x,y,r:camem(x,y,r),'souffle':None,
-'kraut':lambda x,y,r:haufen(['saros*2'],x,y,r),'rotkr':lambda x,y,r:haufen(['rotk*2'],x,y,r),'rahmsp':lambda x,y,r:(stock(x,y,r,('#3A4E22','#66783C'),'rsp')),'erbsp':lambda x,y,r:stock(x,y,r,('#6E8438','#9CB05C'),'ebp'),'hummus':lambda x,y,r:stock(x,y,r,('#C9A466','#E0C48E'),'hum'),
+'kraut':lambda x,y,r:haufen(['saros*2'],x,y,r),'rotkr':lambda x,y,r:haufen(['rotk*2'],x,y,r),'rahmsp':lambda x,y,r:rahmspin(x,y,r),'erbsp':lambda x,y,r:stock(x,y,r,('#6E8438','#9CB05C'),'ebp'),'hummus':lambda x,y,r:stock(x,y,r,('#C9A466','#E0C48E'),'hum'),
 }
+def rahmspin(x,y,r):  # gehackter Rahmspinat: viele kleine Blattstücke in heller Sauce
+    z=sauce('hell',x,y,r,.10);K=[form(mat('rsn2',['#24401A','#3C5E26','#5E7C3A'],rough=.5,sss=.2,scale=3,bump=.7,bscale=10,coat=.25,fleck=.2),'ell',(1,R.uniform(.5,.9),.3),.8,2.2,sub=3,seed=i) for i in range(6)]
+    streu(K,int(330*r*r)+60,r*.93,.035,z,(.035,.065),pi,(-.005,.035),x,y);return lambda a,b:z(a,b)+.05
 def haufb(x,y,r):
     K=FO('bal','ell',(1,.95,.92),('#8A5028','#A86C40','#44200C'),.5,d=.16,sub=4,bump=.8,coat=.35);z=lambda a,b:.19+.12*max(0,1-B(a-x,b-y)**2/r**2);streu(K,int(34*r*r)+4,r*.9,.24,z,(.12,.14),pi,(0,.02),x,y);return lambda a,b:z(a,b)+.10
 def halb(cx,cy,r,Fs,Fi,b=.46):
