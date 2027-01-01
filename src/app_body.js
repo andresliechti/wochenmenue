@@ -632,7 +632,7 @@ function renderHeute(h) {
     const t = e ? entryTitle(e) : date < today() ? 'Nichts eingetragen' : 'Noch nichts geplant';
     html += '<div class="card"><div class="eyebrow">Znacht</div><div class="dish-title">' + esc(t) + '</div>' +
       (e ? '<p class="sub">' + esc(entryMeta(h, date, e)) + '</p>' : '') +
-      '<div class="row2">' + ((!e && date >= today()) || (e && e.t === 'wunsch') || (e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + 'Rezept aussuchen</button>' : '') +
+      '<div class="row2">' + ((!e && date >= today()) || (e && e.t === 'wunsch') || (e && e.claude && e.t === 'aus' && date >= today()) ? '<button class="btn primary" data-act="pickfav" data-d="' + date + '">' + 'Rezept aussuchen</button>' : '') +
       '<button class="btn line" data-act="openday" data-d="' + date + '">Ändern</button></div></div>';
     html += mittagHtml(mit);
     $('#view').innerHTML = html; return;
