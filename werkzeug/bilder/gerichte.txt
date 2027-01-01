@@ -325,6 +325,6 @@ Spanakopita vom Blech = G spana
 Taco-Buffet = T hack*.12 kidney*.6 mais*.6 tomw*.5 kabis*.5 ; napf:joghurt | gurk
 Toast Hawaii mit Rüeblisalat = X toast 3 ; schink*.5 ananr schm ; ruest*1.6
 Tomaten-Tarte mit Feta = W tomate ; - ; tomsch*1.1 feta*.7 rzw*.4 peterli*.6
-Wähen-Buffet = W spinat ; - ; kaesz*.9 feta*.4
+Wähen-Buffet = W spinat ; - ; spin*.6 feta*1.1 pfeffer
 Zwiebelwähe = W zwiebel ; - ; zwi*1.3 pfeffer
 Griechischer Bauernsalat = M nix ; gurk*1.5 tomw*1.5 oliv*1.2 pepr*.7 rzw*.9 ; fetaw*1.8 peterli*.6 oel

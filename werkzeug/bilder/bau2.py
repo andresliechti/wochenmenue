@@ -53,7 +53,7 @@ def legauf(name,z,cx=0,cy=0,rad=1,f=1.,ell=1,dz=(0,.04)):
     if name=='gerste':return legk('gerste',z,f)
     if name=='gratbrot':
         for i,(x,y) in enumerate(((-.42,.30),(.34,.34),(-.05,-.34),(.62,-.25),(-.66,-.35))):
-            brot(cx+x,cy+y,1,'bag',z(x,y)+.05,.34,.4*i);zz=lambda a,b:z(x,y)+.11;scheibenfleck(lambda a,b:z(x,y)+.10,cx+x,cy+y,.30,7,('#E0A53E','#F2D080','#9A5216'),'gk',.7,(.10,.16))
+            brot(cx+x,cy+y,1,'bag',z(x,y)+.05,.34,.4*i);zz=lambda a,b:z(x,y)+.11;o=disc(wob(.27,.05,i),lambda u,v,t:.05*(1-t**4)+.03*fbm(u+i,v,1,6)-.05*t**9,vmat('grk',rough=.3,sss=.35,sssr=(.06,.035,.012),coat=.45,bump=.4),40,100,(cx+x,cy+y,z(x,y)+.10));o.scale=(1.1,.66,1);o.rotation_euler=(0,0,.4*i);vcol(o,[mix(mix(h('#E6B04A'),h('#F2D084'),.5+fbm(w.co.x+i,w.co.y,2,4)),h('#8E4A12'),.9*ss(.05,.4,fbm(w.co.x+i,w.co.y,6,5))) for w in o.data.vertices])
         return
     if name=='muschelp':
         K=nudel_conch();

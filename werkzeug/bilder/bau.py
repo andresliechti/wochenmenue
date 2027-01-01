@@ -471,7 +471,7 @@ def Of(s): # Ofenblech mit Gemüse: Teil | ... (gemischt) ; oben
         else:legauf(n,z,0,0,1.25,m*.95,.68,(0,.06))
     auflegen(q[1],lambda x,y:.18,0,0,1.15,.68)
 def Wa(s): # Wähe: farbe ; Ring apfel/aprik/- ; Zutaten
-    q=[p.strip() for p in s.split(';')]+['',''];table();F={'guss':('#E6BC60','#F2D68C','#A8641E'),'kaese':('#E0A840','#F0C878','#94501A'),'spinat':('#5A7430','#9CA85C','#A8762E'),'zwiebel':('#D09A44','#E4BC70','#8E5018'),'tomate':('#C04A1C','#D87038','#7E2A0C')}[q[0]]
+    q=[p.strip() for p in s.split(';')]+['',''];table();F={'guss':('#E6BC60','#F2D68C','#A8641E'),'kaese':('#E0A840','#F0C878','#94501A'),'spinat':('#B89A4A','#D9BE72','#5E6E2E'),'zwiebel':('#D09A44','#E4BC70','#8E5018'),'tomate':('#C04A1C','#D87038','#7E2A0C')}[q[0]]
     f=lambda a:1.30*(1+.012*sin(26*a));zf=lambda x,y,t:.06+.20*ss(.86,.93,t)*(1-ss(.985,1,t)*.7)+.07+.02*fbm(x,y,2,3)*(t<.86)
     o=disc(f,zf,vmat('wae',rough=.4,sss=.25,sssr=(.05,.03,.01),bump=.55,bscale=18,coat=.3),110,260);C=[]
     for w in o.data.vertices:
