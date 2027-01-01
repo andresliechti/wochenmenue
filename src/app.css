@@ -370,3 +370,9 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 @keyframes blende { from { background: rgba(0,0,0,0); } }
 @keyframes herein { from { transform: translateY(48px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .scrim.auf, .scrim.auf .sheet { animation: none; } }
+
+/* Bilder der Gerichte */
+.bild { display: block; object-fit: cover; background: var(--line); width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--r-m); }
+.card > .bild { width: calc(100% + 36px); max-width: none; margin: -18px -18px 0; border-radius: calc(var(--r-l) - 1px) calc(var(--r-l) - 1px) 0 0; }
+.bild.kl { width: 56px; height: 56px; aspect-ratio: auto; border-radius: 10px; flex: none; margin: 8px 0 8px 10px; }
+@media (prefers-color-scheme: dark) { .bild { filter: brightness(.9); } }

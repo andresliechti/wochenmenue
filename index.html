@@ -387,11 +387,18 @@ input.txt { width: 100%; height: 48px; border: 1px solid var(--field); border-ra
 @keyframes blende { from { background: rgba(0,0,0,0); } }
 @keyframes herein { from { transform: translateY(48px); opacity: .4; } }
 @media (prefers-reduced-motion: reduce) { .scrim.auf, .scrim.auf .sheet { animation: none; } }
+
+/* Bilder der Gerichte */
+.bild { display: block; object-fit: cover; background: var(--line); width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: var(--r-m); }
+.card > .bild { width: calc(100% + 36px); max-width: none; margin: -18px -18px 0; border-radius: calc(var(--r-l) - 1px) calc(var(--r-l) - 1px) 0 0; }
+.bild.kl { width: 56px; height: 56px; aspect-ratio: auto; border-radius: 10px; flex: none; margin: 8px 0 8px 10px; }
+@media (prefers-color-scheme: dark) { .bild { filter: brightness(.9); } }
 </style>
 </head>
 <body>
 <noscript>Bitte JavaScript einschalten.</noscript>
 <script>
+const BILDER = {"alplermagronen-mit-apfelmus": "343cb9", "butternut-kernotto": "790580", "cevapcici-mit-ajvar": "d5f7bb", "chili-con-carne": "376c0e", "chugeli-an-pilz-rahmsauce": "b255dd", "dinkel-pizza-vom-blech": "ba4fbd", "gnocchi-al-ragu": "4bdfa3", "gschwellti-buffet": "5ffa43", "kalbsgeschnetzeltes-an-apfel-pilz-rahmsauce": "e21eef", "lachs-auf-linsen": "3998af", "lachs-aus-dem-steamer-mit-reis-und-broccoli": "0abd1d", "linseneintopf-balkan-art": "ff3e94", "minestrone": "48cd22", "pasta-e-cavolfiore": "bf0ade", "penne-mit-luganighe-und-fenchel": "f6e3f1", "polenta-al-sugo": "2e2b98", "poulet-gyros-teller": "43c312", "raclette": "84d73c", "risotto-al-radicchio": "bf8c80", "rosti-mit-rauchlachs": "3656f9", "shakshuka": "0d6531", "spaghetti-bolognese": "c5263e", "tagliatelle-mit-lachs-und-spinat": "09291a"};
 // Grundsortiment für Vorschläge beim Eintippen (Schweizer Begriffe). Kategorie = Abteilung.
 const KATALOG_RAW = {
   'Früchte & Gemüse': 'Äpfel|Birnen|Bananen|Orangen|Clementinen|Mandarinen|Zitronen|Limetten|Grapefruit|Kiwis|Trauben|Erdbeeren|Himbeeren|Heidelbeeren|Brombeeren|Kirschen|Aprikosen|Pfirsiche|Nektarinen|Zwetschgen|Pflaumen|Melone|Wassermelone|Ananas|Mango|Avocados|Granatapfel|Kaki|Feigen|Datteln|Rhabarber|Quitten|Rüebli|Kartoffeln|Kartoffeln festkochend|Kartoffeln mehligkochend|Süsskartoffeln|Zwiebeln|Rote Zwiebeln|Schalotten|Knoblauch|Frühlingszwiebeln|Lauch|Sellerie|Stangensellerie|Knollensellerie|Fenchel|Broccoli|Blumenkohl|Romanesco|Rosenkohl|Wirz|Weisskabis|Rotkohl|Chinakohl|Pak Choi|Kohlrabi|Spinat|Blattspinat|Mangold|Federkohl|Zucchetti|Aubergine|Peperoni|Peperoni rot|Peperoni gelb|Tomaten|Cherrytomaten|Datteltomaten|Rispentomaten|Gurke|Kürbis|Butternut|Hokkaido|Randen|Randen gekocht|Pastinaken|Topinambur|Schwarzwurzeln|Radiesli|Rettich|Champignons|Champignons braun|Pilze gemischt|Austernpilze|Steinpilze|Spargel grün|Spargel weiss|Erbsen frisch|Zuckerschoten|Bohnen grün|Mais|Ingwer|Chili|Kopfsalat|Eisbergsalat|Batavia|Lattich|Nüsslisalat|Rucola|Chicorée|Zichoriensalat|Radicchio|Endivie|Kresse|Sprossen|Zitronengras',
@@ -1437,6 +1444,14 @@ function addUndo(h, item) { const ex = findByName(h.einkauf.filter((x) => !x.mig
 
 // ---------- Heute ----------
 function zahlRow(label, n, attr, id) { return '<div class="persrow"><span>' + label + '</span><div class="stepper"><button ' + attr + ' data-d="-1" aria-label="' + label + ' eine Portion weniger">−</button><span' + (id ? ' id="' + id + '"' : '') + '>' + n + '</span><button ' + attr + ' data-d="1" aria-label="' + label + ' eine Portion mehr">+</button></div></div>'; }
+// Bilder: bilder/<name>.webp (gross) und bilder/k/<name>.webp (klein). BILDER (Name → Version) schreibt build.py. Ohne Bild sieht alles aus wie vorher.
+const bildName = (t) => norm(t).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+function bild(r, klein) {
+  const n = bildName(r.titel), v = Object.prototype.hasOwnProperty.call(BILDER, n) ? BILDER[n] : ''; if (!v) return '';
+  return '<img class="bild' + (klein ? ' kl" loading="lazy" width="56" height="56"' : '" width="900" height="600"') + ' alt="" decoding="async" src="bilder/' + (klein ? 'k/' : '') + n + '.webp?v=' + v + '">';
+}
+document.addEventListener('error', (e) => { const t = e.target; if (t && t.classList && t.classList.contains('bild')) t.remove(); }, true); // offline noch nie geladen
+
 function renderHeute(h) {
   if (!S.day) S.day = today();
   const date = S.day; const e = entryFor(h, date); const r = e && e.t === 'r' ? rez(e.r) : null;
@@ -1461,7 +1476,7 @@ function renderHeute(h) {
   const zs = zutatenFor(h, date, r).map((z) => ({ z, s: z.menge === 0 ? 'weg' : en.gekocht ? (z.immer ? 'immer' : 'verw') : zStatus(h, z, date) }));
   const need = zs.filter((x) => x.s !== 'immer' && x.s !== 'weg'); const ok = need.filter((x) => x.s === 'da').length;
   const fav = isFav(h, r.id); const andere = (z, s) => { const v = s === 'da' || s === 'wenig' ? vorratFuer(h, z.name)[0] : null; return v && SORTE[nkey(v.name)] && !same(v.name, z.name) ? v.name : ''; };
-  html += '<div class="card"><div class="eyebrow">Znacht</div>' +
+  html += '<div class="card">' + bild(r) + '<div class="eyebrow">Znacht</div>' +
     '<div class="dish-title">' + (fav ? '<i class="hrt" role="img" aria-label="Liebling">♥</i> ' : '') + esc(r.titel) + '</div>' + (r.untertitel ? '<p class="sub">' + esc(r.untertitel) + '</p>' : '') +
     '<div class="chips">' + [r.zeit, r.methode].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') +
     (e.reste && !e.moved && !fuerMittag(e) ? '<span class="chip warm">' + esc(e.reste) + '</span>' : '') + '</div>' +
@@ -1678,7 +1693,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
   const inKat = { fav: (x) => x.fav && !x.weg, offen: (x) => off.has(x.id), alle: (x) => !x.weg, weg: (x) => x.weg }; for (const [k] of KATS) inKat[k] = (x) => !x.weg && x.r.kat.includes(k) && (k === 'zwei' || k === 'runde' || !x.r.kat.some((y) => y === 'zwei' || y === 'runde'));
   const name = (k) => k === 'fav' ? 'Lieblinge' : k === 'offen' ? 'Noch nicht eingeplant' : k === 'alle' ? 'Alle Rezepte' : k === 'weg' ? 'Nicht mehr' : KATS.find((y) => y[0] === k)[2];
   const titel = date ? 'Was gibts am ' + shortDate(date) + '?' : 'Rezepte'; const fs = new Set(); let g = null, q = '', y = 0;
-  const row = (x) => '<button class="r rowbtn" data-x="show" data-r="' + esc(x.id) + '"><span class="nm pl"><b>' + (x.fav ? '<i class="hrt" aria-label="Liebling">♥</i> ' : '') + esc(x.r.titel) + '</b><span>' +
+  const row = (x) => '<button class="r rowbtn" data-x="show" data-r="' + esc(x.id) + '">' + bild(x.r, 1) + '<span class="nm pl"><b>' + (x.fav ? '<i class="hrt" aria-label="Liebling">♥</i> ' : '') + esc(x.r.titel) + '</b><span>' +
     esc([x.r.zeit, x.sais === 1 ? 'jetzt Saison' : x.sais < 0 ? 'Saison ' + saisonText(x.r.saison) : '', planned[x.id] ? 'geplant ' + shortDate(planned[x.id]) : '', !x.fehlt.length ? 'alles da' : x.fehlt.length <= 2 ? 'fehlt ' + x.fehlt.join(', ') : x.r.untertitel].filter(Boolean).join(' · ')) + '</span></span></button>';
   const none = (t) => '<p class="empty">' + t + '</p>';
   const results = () => { const ws = norm(q).split(' ').filter(Boolean); const find = (v) => all.filter((x) => { if (x.weg) return false; const t = ' ' + norm(x.r.titel + ' ' + x.r.untertitel + ' ' + x.r.zutaten.map((z) => z.name).join(' ')); return ws.every((w) => t.includes(v + w)); });
@@ -1718,7 +1733,7 @@ function openPicker(date, start) { // date = null: stöbern, Tag erst am Schluss
     const zl = () => rezZutaten(H(), r).map((z) => { const f = (n + mi) / r.portionen; const m = z.menge == null ? null : f === 1 && !z.rund ? z.menge : niceRound(z.menge * f, z.einheit, z.menge % 1 !== 0);
       return '<div class="r"><div class="nm"><b>' + esc(z.name) + '</b>' + (z.info ? '<span>' + esc(z.info) + '</span>' : '') + '</div><span class="qty">' + esc(fmtQty(m, z.einheit)) + '</span>' + (z.immer ? '' : hat(z, f) ? '<span class="ok" role="img" aria-label="da">' + ICON.check + '</span>' : '<span class="ok"></span>') + '</div>'; }).join('');
     const pl = () => n + (viele ? ' · ' + Math.round(n / 3) + ' Familien' : '');
-    sheet(r.titel, '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : '', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
+    sheet(r.titel, bild(r) + '<p class="muted">' + esc(r.untertitel) + '</p><div class="chips">' + [r.zeit, r.methode, r.vegi ? 'Vegi' : '', r.rest === true ? 'gut für Reste' : r.rest === false ? 'frisch am besten' : '', r.saison.length ? 'Saison ' + saisonText(r.saison) : '', r.frei ? 'freie Kombination' : ''].filter(Boolean).map((c) => '<span class="chip">' + esc(c) + '</span>').join('') + '</div>' +
       '<div class="persbox">' + zahlRow(viele ? 'Portionen' : 'Znacht', pl(), 'data-x="n"', 'pvN') + (viele ? '' : zahlRow(date ? mitLabel(date) : 'Für den Mittag danach', mi, 'data-x="mi"', 'pvM')) + '</div>' +
       '<div class="ing" id="pvZ">' + zl() + '</div>' + steamerHtml(r) + '<ol class="steps">' + r.schritte.map((s) => '<li><span>' + esc(stepText(s)) + '</span></li>').join('') + '</ol>' + extraHtml(H(), r, null, r.portionen) +
       '<div id="pvU">' + urteilSeg(urteil(H(), id), 'data-x') + '</div>' +
