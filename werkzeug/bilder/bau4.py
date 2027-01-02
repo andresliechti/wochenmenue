@@ -722,9 +722,9 @@ I['nuessli']=(lambda:[blatt4('ns4',('#2E6A1C','#4E8E30','#8CB45A'),.24,.085,i*1.
 def salat4(cx,cy,r,n=60,z=.2,L=.5,W=.2,**k):streu(Tsalat4(),int(34*r*r),r*.98,.20,lambda x,y:z+.10*max(0,1-B(x-cx,y-cy)**2/r**2),(.65,.95),.6,(-.04,.06),cx,cy)
 ueberall('salat',salat4)
 def broc4(x,y,z,s,rot,seed,w=0,nk=210):
-    F={0:('#4A8430','#74A848','#A6C870'),1:('#FBF0D2','#FFFBEC','#F2E0B0'),2:('#F2DCA8','#FBEBC6','#B87E38')}[w];nm='br4%d'%w
+    F={0:('#4A8430','#74A848','#A6C870'),1:('#F4DFAE','#FBEDCA','#EACB8A'),2:('#F2DCA8','#FBEBC6','#B87E38')}[w];nm='br4%d'%w
     if nm not in AKT_K or AKT_K[nm][0].name not in bpy.data.objects:
-        kn=form(vmat4(nm,rough=.6,sss=.2 if w==0 else .03,sssr=(.02,.03,.01),bump=.9,bscale=60,coat=.05),'ell',(1,1,.86),.10,2.4,sub=4);KN=[]
+        kn=form(vmat4(nm,rough=.6,sss=.2 if w==0 else .03,sssr=(.02,.03,.01),bump=.9 if w==0 else .06,bscale=60,coat=.05),'ell',(1,1,.86),.10,2.4,sub=4);KN=[]
         vcol(kn,[mix(mix(h(F[0]),h(F[1]),ss(-.5,.9,v.co.z)),h(F[2]),.6*ss(.15,.5,fbm(*v.co,3))*(v.co.z>0)) for v in kn.data.vertices]);st=form(vmat4(nm+'s',rough=.4,sss=.4,coat=.3,bump=.2),'log',(1,.30,.30),.06,1.4,5,4);vcol(st,[mix(h('#A8C86E') if w==0 else h('#EFE6C8'),h('#D2E2A4') if w==0 else h('#FAF6E4'),.5+fbm(*v.co,2)) for v in st.data.vertices]);ko=ico(vmat4(nm+'k',rough=.65,sss=.15,bump=0),1,0,1);vcol(ko,[mix(h(F[0]),h(F[1]),.35+.6*ss(-1,1,v.co.z)) for v in ko.data.vertices]);ko.location=(0,0,-50);AKT_K[nm]=(kn,st,ko)
     kn,st,ko=AKT_K[nm];rr_=random.Random(seed*13+int(x*999));M_=Matrix.Translation((x,y,z+.10*s))@Euler(rot if hasattr(rot,'__len__') else (0,0,rot)).to_matrix().to_4x4()@Matrix.Scale(s*.82,4)
     def put(o,T):p=bpy.data.objects.new('i',o.data);link(p);p.matrix_world=M_@T
