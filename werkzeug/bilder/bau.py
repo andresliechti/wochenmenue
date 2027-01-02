@@ -184,7 +184,7 @@ def tranchen(cx,cy,rad,F,Fr,n=6,th=.26,oval=.72,mu=None,nm='tra'):
     for i in range(n):
         u=(i-(n-1)/2)/(n/2);inst(K[i%3],(cx+u*rad*.74,cy+.20*u*rad,.20+.012*i),(.62,-.42,.15),rad*.44)
     return lambda x,y:.09+.28*(abs(y-cy)<rad*.38 and abs(x-cx)<rad*.9)
-def teig_c(x,y,s=0,a='#D79A44',b='#E8BC70',d='#96541A'):return mix(mix(h(a),h(b),.5+fbm(x,y,3+s,4)),h(d),.9*ss(.02,.45,fbm(x,y,9+s,3)))
+def teig_c(x,y,s=0,a='#D79A44',b='#E8BC70',d='#96541A'):return mix(mix(h(a),h(b),.5+fbm(x,y,3+s,4)),h(d),.7*ss(.0,.62,fbm(x,y,9+s,3)))
 def gold(nm='schn',sc=(1,.68,.11),d=.22,n=3,bsc=26):return FO(nm,'ell' if sc[2]<.3 else 'log',sc,('#C8822C','#DEA24A','#8E4E14'),.4,n,d,1.5,sub=5,rough=.6,bump=1,bscale=bsc,coat=.1,sss=.12)
 def schenkel(cx,cy,rad,n=3,F=('#B86A24','#D2904A','#6A300E')):
     mk,m=FV('skl',F,.45,rough=.32,bump=.6,coat=.5);K=[]
@@ -471,7 +471,7 @@ def Of(s): # Ofenblech mit Gemüse: Teil | ... (gemischt) ; oben
         else:legauf(n,z,0,0,1.25,m*.95,.68,(0,.06))
     auflegen(q[1],lambda x,y:.18,0,0,1.15,.68)
 def Wa(s): # Wähe: farbe ; Ring apfel/aprik/- ; Zutaten
-    q=[p.strip() for p in s.split(';')]+['',''];table();F={'guss':('#E6BC60','#F2D68C','#A8641E'),'kaese':('#E0A840','#F0C878','#94501A'),'spinat':('#B89A4A','#D9BE72','#5E6E2E'),'zwiebel':('#D09A44','#E4BC70','#8E5018'),'tomate':('#C04A1C','#D87038','#7E2A0C')}[q[0]]
+    q=[p.strip() for p in s.split(';')]+['',''];table();F={'guss':('#EBCB80','#F6E2AC','#C08A3C'),'kaese':('#E0A840','#F0C878','#94501A'),'spinat':('#B89A4A','#D9BE72','#5E6E2E'),'zwiebel':('#D09A44','#E4BC70','#8E5018'),'tomate':('#C04A1C','#D87038','#7E2A0C')}[q[0]]
     f=lambda a:1.30*(1+.012*sin(26*a));zf=lambda x,y,t:.06+.20*ss(.86,.93,t)*(1-ss(.985,1,t)*.7)+.07+.02*fbm(x,y,2,3)*(t<.86)
     o=disc(f,zf,vmat('wae',rough=.4,sss=.25,sssr=(.05,.03,.01),bump=.55,bscale=18,coat=.3),110,260);C=[]
     for w in o.data.vertices:
@@ -489,7 +489,7 @@ def Wa(s): # Wähe: farbe ; Ring apfel/aprik/- ; Zutaten
 def Zz(s): # Pizza/Flammkuchen: rot|weiss|oel dick|duenn ; Zutaten ; oben
     q=[p.strip() for p in s.split(';')]+['',''];sc,di=(q[0].split()+['dick'])[:2];table();W,Hh=(3.1,2.5) if di!='duenn' else (2.9,2.0);form(mat('ble',['#1D1C1B','#33302C','#4A443C'],rough=.38,metal=.7,scale=3,bump=.2,fleck=.25),'box',(W/2+.13,Hh/2+.13,.03),0,1,14,5).location=(0,0,.03);d_={'dick':.13,'duenn':.05,'foc':.20}[di]
     e=lambda x,y:min(W/2-abs(x),Hh/2-abs(y))-.05*fbm(x,y,1,1.7,3);zf=lambda x,y:.06+d_*ss(0,.10,e(x,y))-(.07 if di=='dick' else .02 if di=='duenn' else .03)*ss(.13,.28,e(x,y))+(.03 if di!='foc' else .07)*fbm(x,y,3,3 if di!='foc' else 4.5,4)
-    F={'rot':('#A82C0C','#C44A18','#7A1C08'),'weiss':('#EBD9B2','#F8EDD2','#C9924A'),'oel':('#D2933E','#E6B868','#9A5A1C')}[sc]
+    F={'rot':('#8E3A1E','#A85430','#6E2810'),'weiss':('#EBD9B2','#F8EDD2','#C9924A'),'oel':('#D2933E','#E6B868','#9A5A1C')}[sc]
     def c(x,y):
         g=mix(mix(h('#C98438'),h('#DFA75A'),.5+fbm(x,y,3,4)),h('#7A3E12'),ss(.0,.45,fbm(x,y,9,3.5)));t=mix(mix(h(F[0]),h(F[1]),.5+1.3*fbm(x,y,5,4)),h(F[2]),ss(.1,.5,fbm(x,y,2,6)));return mix(g,t,ss(.13,.20,e(x,y)+.05*fbm(x,y,6,6)))
     rf(W,Hh,zf,c,vmat('tei',rough=.48,sss=.2,sssr=(.05,.02,.008),bump=.7,bscale=18,coat=.22));Z=lambda x,y:zf(x,y)+.0

@@ -91,7 +91,7 @@ def geschirr(name,art,sp):
     return dict(ton=Q.choice(['weiss','creme','salbei','sand']),form=Q.choice([0,1]),tisch=Q.choice(['hell','holz','hell']))
 def anrichten(name,art,bau_f):
     global Q;Q.seed(zlib.crc32(name.encode())+7);reset();R.seed(zlib.crc32(name.encode()));bau.VEGI[0]='Reis und Feta' in name
-    G=geschirr(name,art,lade().get(name,'  ')[2:]);AKT.clear();AKT.update(ton2={'weiss':'weiss','creme':'creme','sand':'creme','grau':'weiss','rauch':'weiss','salbei':'weiss','rose':'weiss'}[G['ton']],art='glatt',g='',**G)
+    G=geschirr(name,art,lade().get(name,'  ')[2:]);AKT.clear();AKT.update(ton2={'weiss':'weiss','creme':'creme','sand':'creme','grau':'weiss','rauch':'weiss','salbei':'weiss','rose':'weiss','anth':'weiss'}[G['ton']],art='glatt',g='',**G)
     if art in 'FI':AKT['tisch']='hell' if art=='I' else 'leinen'
     bau_f();a=art if art in SICHT else (AKT['g'] or 'I');ho,po,br=SICHT[a]
     if AKT['g']:
@@ -106,7 +106,7 @@ def anrichten(name,art,bau_f):
             if o.get('ges') or o.parent or o.location.z<-20:continue
             r=B(o.location.x,o.location.y)
             if r>1.40:  # Brot oder Schälchen neben dem Teller
-                f=1.95/r;o.location.x*=f*(sp if sp<0 else 1);o.location.y*=f*.92;continue
+                f=(1.50 if AKT['g']=='tief' and AKT['form']==1 else 1.95)/r;o.location.x*=f*(sp if sp<0 else 1);o.location.y*=f*(.62 if AKT['g']=='tief' and AKT['form']==1 else .92);continue
             o.matrix_world=T@o.matrix_world
     e=math.radians(Q.choice(ho)+Q.uniform(-3,3));b=Q.uniform(*br);d=6.2;zt=.34 if a in 'HU' else .18;tx,ty=Q.uniform(-.14,.14),Q.uniform(-.06,.06);az=Q.uniform(-.18,.18)
     return dict(cam=(tx+d*cos(e)*sin(az),ty-d*cos(e)*cos(az),zt+d*sin(e)),tgt=(tx,ty,zt),lens=36*d/b,fst=.42 if e>.9 else .34,focus=(tx,ty-.25*cos(e),.25))

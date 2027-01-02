@@ -1,4 +1,6 @@
 # Bilder der Gerichte
+**Aktuell: `python3 bau4.py v|f <kurzname>` → `neu4/`, dann `einbau4.py`, alles zusammen `publ4.sh`.** `bau4.py` überschreibt Licht, Zutaten und Kamera der älteren Dateien und zeigt nur Zutaten, die im Rezept stehen.
+
 3D-Baukasten (Blender als Python-Paket `bpy`, Cycles). Ein Gericht = eine Zeile in `gerichte.txt`: `Titel = Bauart Zutaten`.
 - Vorschau: `python3 bau3.py v "Titel"` → `neu/v_<name>.png`; fertig: `python3 bau3.py f "Titel"` → `neu/f_<name>.png` (etwa 1 Min).
 - `python3 einbau3.py` bearbeitet nach und legt `bilder/<name>.webp` und `bilder/k/<name>.webp` ab (Pfade oben in `fertig.py`), danach `build.py` im Repo.

@@ -118,7 +118,7 @@ def causa(x,y,r):
     z0=.05
     for F,ho,nm in((('#E2B234','#F0CE66','#E2B234'),.20,'ca1'),(('#CFA888','#F0E0C8','#9AB45A'),.10,'ca2'),(('#E2B234','#F0CE66','#E2B234'),.18,'ca1')):
         o=lathe([(0,0),(.60,0),(.625,.03),(.625,ho-.03),(.60,ho),(0,ho)],vmat(nm,rough=.5,sss=.3,bump=.6,bscale=14,coat=.15),110,loc=(x,y,z0));vcol(o,[mix(mix(h(F[0]),h(F[1]),.5+1.3*fbm(w.co.x*2,w.co.y*2,w.co.z*3,2)),h(F[2]),ss(.1,.4,fbm(w.co.x,w.co.y,w.co.z*3+5,3))) for w in o.data.vertices]);z0+=ho
-    z=lambda a,b:z0;legauf('avo',z,x,y,.55,1.2);legauf('ei',z,x+.1,y-.1,.42,2);legauf('rzw',lambda a,b:z0+.08,x,y,.4,.8);legauf('peterli',lambda a,b:z0+.05,x,y,.5,1);legauf('salat',lambda a,b:.08,x+.85,y+.35,.3,2);legauf('oliv',lambda a,b:.10,x-.78,y-.3,.25,6);return z
+    z=lambda a,b:z0;legauf('avo',z,x,y,.55,1.2);legauf('ei',z,x+.02,y-.05,.12,1);legauf('rzw',lambda a,b:z0+.08,x,y,.4,.8);legauf('peterli',lambda a,b:z0+.05,x,y,.5,1);legauf('salat',lambda a,b:.08,x+.85,y+.35,.3,2);legauf('oliv',lambda a,b:.10,x-.78,y-.3,.25,6);return z
 def puffer(x,y,r):
     for i,(u,v,zz) in enumerate(((-.42,.30,.08),(.38,.26,.08),(-.05,-.42,.08),(0,.02,.20))):roesti(x+u*r,y+v*r,r*.44,zz,.06)
     return lambda a,b:.25
